@@ -1,0 +1,42 @@
+# 依赖与构建产物
+node_modules/
+target/
+dist/
+build/
+out/
+coverage/
+*.class
+*.jar
+!**/gradle/wrapper/*.jar
+*.tsbuildinfo
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.secrets/
+
+# 日志与临时文件
+*.log
+_codex-run.log
+logs/
+tmp/
+.cache/
+__pycache__/
+*.pyc
+
+# 本地运行数据与测试产物
+.data/
+volumes/
+playwright-report/
+test-results/
+
+# 编辑器与系统
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
