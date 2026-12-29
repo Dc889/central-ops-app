@@ -55,8 +55,9 @@ export default function AppLayout() {
         </Space>
       </Header>
       <Layout>
-        <Sider width={232} className="app-sider" theme="light">
+        <Sider width={232} className="app-sider" theme="dark">
           <Menu
+            theme="dark"
             mode="inline"
             items={items}
             selectedKeys={[loc.pathname]}

@@ -7,17 +7,19 @@ body { background: #f5f6f8; color: #1f1f1f; font-size: 14px; }
 }
 .app-title { font-size: 16px; font-weight: 600; color: #1f1f1f; }
 .app-header-right { display: flex; align-items: center; gap: 16px; }
-.app-sider { border-right: 1px solid #e8e8e8; overflow: auto; }
-.app-content { padding: 16px; overflow: auto; }
+.app-sider { background: #0f1f38; overflow: auto; height: calc(100vh - 48px); position: sticky; top: 0; scrollbar-width: thin; scrollbar-color: #455773 #0f1f38; }
+.app-sider .ant-menu-submenu-title { color: #acbed6; font-weight: 600; }
+.app-sider .ant-menu-inline .ant-menu-item, .app-sider .ant-menu-submenu-title { height: 34px; line-height: 34px; margin-block: 2px; }
+.app-content { min-width: 0; background: #f0f2f5; padding: 22px 24px; overflow: auto; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.page-title { margin: 0; font-size: 16px; font-weight: 600; }
+.page-title { margin: 0; font-size: 22px; font-weight: 600; }
 
 .filter-bar {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   padding: 12px; background: #ffffff; border: 1px solid #e8e8e8; margin-bottom: 12px;
 }
-.table-panel { background: #ffffff; border: 1px solid #e8e8e8; padding: 0 12px 12px; }
+.table-panel { box-shadow: 0 2px 6px rgba(0,0,0,.045); background: #ffffff; border: 1px solid #e8e8e8; padding: 0 12px 12px; }
 .num-cell { text-align: right; font-variant-numeric: tabular-nums; }
 .status-abnormal { color: #cf1322; }
 .status-normal { color: #595959; }
@@ -38,3 +40,4 @@ body { background: #f5f6f8; color: #1f1f1f; font-size: 14px; }
 .section-extra { color: #595959; }
 .table-panel + .table-panel { margin-top: 12px; }
 .workbench-tabs + .table-panel { border-top: none; }
+.ant-tag.offline-text { color: #cf1322; background: transparent; border: 0; padding: 0; margin: 0; font: inherit; }

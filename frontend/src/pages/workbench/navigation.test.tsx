@@ -40,6 +40,10 @@ const MENUS = [
 
 function renderApp(path: string) {
   installFetch({
+    "GET /api/v1/system/audit": () => ({ status: 200, code: "OK", data: [{ id: "AU1", address: "10.10.8.20" }] }),
+    "GET /api/v1/system/users": () => ({ status: 200, code: "OK", data: [
+      { user_id: "admin01", role: "R1", status: "ACTIVE" }, { user_id: "off01", role: "R7", status: "DISABLED" },
+    ] }),
     "GET /api/v1/auth/me": () => ({ status: 200, code: "OK", data: { user_id: "admin01", person_id: "P000001", name: "陈启明", roles: ["R1"], can_handle_entry: false, menus: MENUS, perms: ["cmdb:read"], env: "demo", reset_epoch: 1 } }),
   });
   return render(
@@ -75,10 +79,16 @@ describe("真实业务导航与页内 Tabs", () => {
     expect(screen.getByRole("tab", { name: "丰富规则" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("操作审计按地址打开并显示记录来源", async () => {
+    renderApp("/system?tab=audit");
+    expect(await screen.findByRole("tab", { name: "操作审计" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("10.10.8.20")).toBeInTheDocument();
+  });
+
   it("系统与权限展示虚构演示账号，停用账号单独标出", async () => {
     renderApp("/system");
     expect(await screen.findByRole("heading", { name: "系统与权限" })).toBeInTheDocument();
-    expect(screen.getByText("admin01")).toBeInTheDocument();
+    expect(await screen.findByText("admin01")).toBeInTheDocument();
     expect(screen.getByText("停用")).toBeInTheDocument();
   });
 });

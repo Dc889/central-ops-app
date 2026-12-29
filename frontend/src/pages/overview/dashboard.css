@@ -1,0 +1,47 @@
+.cockpit,.ops-overview{font-size:14px;font-variant-numeric:tabular-nums}
+.cockpit{background:#071426;color:#dfeaf7;padding:22px 26px;overflow:auto;color-scheme:dark}
+.cockpit:fullscreen{width:100%;height:100%;box-sizing:border-box}
+.cockpit header,.ops-section-head{display:flex;align-items:center;gap:18px}
+.cockpit header{border-bottom:1px solid #29415c;padding-bottom:15px}
+.cockpit header time,.ops-section-head a{margin-left:auto}
+.cockpit h2,.cockpit h3,.ops-overview h3{margin:0}
+.cockpit h2{font-size:24px;letter-spacing:.06em;color:#f2f8ff}
+.cockpit h3,.ops-overview h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.cockpit header time,.cockpit-feed time{color:#adc4db}
+.cockpit header button{background:#18334e;color:#dfeaf7;border-color:#4a7598}
+.ops-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));margin:14px 0;gap:1px;background:#2a4059}
+.ops-kpis>div{padding:14px 18px;background:#10233b}
+.ops-kpis dd{margin:2px 0 0;font:600 30px/1.3 Consolas,monospace;text-align:right;color:#85dcff}
+.ops-kpis dt{color:#c0d2e4}
+.cockpit-charts,.cockpit-bottom,.overview-columns{display:grid;gap:14px}
+.cockpit-charts{grid-template-columns:1fr .85fr 1.15fr}
+.cockpit-bottom,.overview-columns{grid-template-columns:1.1fr 1fr;margin-top:14px}
+.cockpit-charts>section,.cockpit-bottom>section{background:#0c1e33;border:1px solid #29435b;padding:16px;min-width:0}
+.ops-bars>div{display:grid;grid-template-columns:auto minmax(30px,1fr) 42px;align-items:center;gap:10px;margin:12px 0}
+.ops-bars svg{width:100%;height:8px;color:#437db2}
+.cockpit .ops-bars svg,.ops-trend{color:#5bbce9}
+.ops-bars b{text-align:right;font-weight:500}
+.ops-trend{width:100%;height:132px}
+.ops-trend text{fill:#bdd2e5;font-size:12px}
+.node-matrix{display:grid;grid-template-columns:repeat(4,minmax(70px,1fr));gap:8px}
+.node-matrix>div{display:grid;gap:4px;padding:7px;background:#132a41;border:1px solid #344e65}
+.node-matrix span{color:#b8cadb;text-align:right}
+.cockpit .offline,.cockpit .offline span{color:#ff9994}
+.cockpit-feed{padding:0;margin:0;max-height:185px;overflow-y:auto;list-style:none}
+.cockpit-feed li{display:flex;align-items:baseline;flex-wrap:wrap;gap:9px;padding:8px 0;border-bottom:1px solid #233d56}
+.cockpit-feed strong{font-weight:500}
+.cockpit-feed time{margin-left:auto}
+.ops-overview .ops-kpis{background:#dce3ea;border:1px solid #dce3ea}
+.ops-overview .ops-kpis>div,.overview-panel{background:white}
+.ops-overview .ops-kpis dt{color:#526175}
+.ops-overview .ops-kpis dd{color:#20364f}
+.overview-panel{border:1px solid #dce3ea;padding:16px;min-width:0}
+.ops-overview table{width:100%;border-collapse:collapse}
+.ops-overview td,.ops-overview th{padding:7px 5px;border-bottom:1px solid #edf0f3;text-align:left;font-weight:400}
+.ops-overview th{color:#526175}
+.ops-overview .n{text-align:right}
+.ops-overview .load-cell{display:inline-grid;grid-template-columns:32px 35px;align-items:center;gap:5px}
+.ops-overview meter{width:32px;height:8px;appearance:none;background:#e5ebf1}
+.ops-overview meter::-webkit-meter-bar{background:#e5ebf1;border:0;border-radius:0}
+.ops-overview meter::-webkit-meter-optimum-value{background:#497eac}
+@media(max-width:1000px){.cockpit-charts,.cockpit-bottom,.overview-columns{grid-template-columns:1fr}.node-matrix{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}}

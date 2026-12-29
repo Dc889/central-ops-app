@@ -99,7 +99,7 @@ export default function CmdbLedgerPage() {
     {
       title: "运行状态", dataIndex: "run_status", width: 100,
       render: (v: string | null) =>
-        v === "OFFLINE" ? <Tag color="error">离线</Tag> : v ? <span className="status-normal">{RUN_STATUS[v] ?? v}</span> : "—",
+        v === "OFFLINE" ? <Tag bordered={false} className="offline-text">离线</Tag> : v ? <span className="status-normal">{RUN_STATUS[v] ?? v}</span> : "—",
     },
     { title: "主维护人", dataIndex: "primary_maintainer", width: 110, render: dash },
     { title: "操作", key: "op", width: 80, render: (_, r) => <Button type="link" size="small" onClick={() => openDetail(r.ci_id)}>查看详情</Button> },

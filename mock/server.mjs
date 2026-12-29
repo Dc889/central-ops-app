@@ -2,6 +2,9 @@
 // 仅研发期使用，交付构建不包含。数据全部为设计文档 3.4、5.5.1、5.5.2 中的虚构演示数据。
 import http from "node:http";
 import crypto from "node:crypto";
+import { systemTable } from "./data/system.mjs";
+import { getOverview } from "./data/overview.mjs";
+import { getTable } from "./data/tables.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -241,6 +244,18 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (req.method === "GET" && p === "/api/v1/workbench/overview") {
+    return send("OK", getOverview(CIS));
+  }
+  if (req.method === "GET" && p === "/api/v1/workbench/tables") {
+    const data = getTable(q.get("page"), q.get("tab"));
+    return data ? send("OK", data) : send("NOT_FOUND");
+  }
+  if (req.method === "GET" && p.startsWith("/api/v1/system/")) {
+    const rows = systemTable(p.slice("/api/v1/system/".length), USERS);
+    return rows ? send("OK", rows) : send("NOT_FOUND");
+  }
+
   const cmdbRoute = p === "/api/v1/cmdb/biz" || p === "/api/v1/cmdb/cis" || p.startsWith("/api/v1/cmdb/cis/");
   if (cmdbRoute && !user.roles.some((r) => CMDB_READ.has(r))) return send("FORBIDDEN");
 
@@ -276,4 +291,4 @@ const server = http.createServer(async (req, res) => {
   return send("NOT_FOUND");
 });
 
-server.listen(PORT, "127.0.0.1", () => console.log("[mock] http://localhost:" + PORT));
+server.listen(PORT, "127.0.0.1", () => console.log("[mock] http://localhost:" + server.address().port));
