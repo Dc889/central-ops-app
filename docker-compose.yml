@@ -1,0 +1,62 @@
+name: ${COMPOSE_PROJECT_NAME:-central-ops}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: central-ops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-central_ops}
+      POSTGRES_USER: ${POSTGRES_USER:-central_ops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-central_ops_dev}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-central_ops} -d $${POSTGRES_DB:-central_ops}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  elasticsearch:
+    image: ${ELASTICSEARCH_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch:8.17.0}
+    container_name: central-ops-elasticsearch
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.security.http.ssl.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx1g"
+      bootstrap.memory_lock: "false"
+    ports:
+      - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  plugin-runner:
+    build:
+      context: ./infra/plugin-runner
+    image: central-ops-plugin-runner:dev
+    container_name: central-ops-plugin-runner
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PLUGIN_RUNNER_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  postgres-data:
+  elasticsearch-data:

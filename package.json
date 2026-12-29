@@ -1,0 +1,13 @@
+{
+  "name": "central-ops-app",
+  "private": true,
+  "version": "0.0.0",
+  "description": "集中运维数智一体化管理平台：本地机械化检查卡口",
+  "scripts": {
+    "check:desensitize": "node scripts/checks/check-desensitize.mjs",
+    "check:encoding": "node scripts/checks/check-encoding.mjs",
+    "check:ui-unslop": "node scripts/checks/check-ui-unslop.mjs",
+    "check:bastion-level": "node scripts/checks/check-bastion-level.mjs",
+    "check:all": "node scripts/checks/run-all.mjs"
+  }
+}

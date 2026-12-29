@@ -1,0 +1,66 @@
+{
+  "log_type": "BASTION",
+  "format": "JSON",
+  "status": "ENABLED",
+  "description": "预置堡垒机 JSON 清洗规则。level -> level 为补齐项：原样映射后转大写，缺失留空，不从 result 推断。对应过关表 3-03。",
+  "field_map": [
+    {
+      "source": "log_time",
+      "target": "log_time",
+      "transform": "datetime"
+    },
+    {
+      "source": "level",
+      "target": "level",
+      "transform": "uppercase",
+      "missing": "empty",
+      "infer_from_result": false
+    },
+    {
+      "source": "account",
+      "target": "account",
+      "transform": "copy"
+    },
+    {
+      "source": "src_ip",
+      "target": "src_ip",
+      "transform": "copy"
+    },
+    {
+      "source": "dst_ip",
+      "target": "dst_ip",
+      "transform": "copy"
+    },
+    {
+      "source": "action",
+      "target": "action",
+      "transform": "copy"
+    },
+    {
+      "source": "result",
+      "target": "result",
+      "transform": "copy"
+    },
+    {
+      "source": "content",
+      "target": "content",
+      "transform": "copy"
+    },
+    {
+      "source": "command",
+      "target": "extra_fields.command",
+      "transform": "copy"
+    },
+    {
+      "source": "alias",
+      "target": "extra_fields.alias",
+      "transform": "copy"
+    },
+    {
+      "source": "sample_set",
+      "target": "extra_fields.sample_set",
+      "transform": "copy",
+      "default": ""
+    }
+  ]
+}
