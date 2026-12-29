@@ -1,0 +1,27 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: #f5f6f8; color: #1f1f1f; font-size: 14px; }
+
+.app-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; border-bottom: 1px solid #e8e8e8;
+}
+.app-title { font-size: 16px; font-weight: 600; color: #1f1f1f; }
+.app-header-right { display: flex; align-items: center; gap: 16px; }
+.app-sider { border-right: 1px solid #e8e8e8; overflow: auto; }
+.app-content { padding: 16px; overflow: auto; }
+
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.page-title { margin: 0; font-size: 16px; font-weight: 600; }
+
+.filter-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 12px; background: #ffffff; border: 1px solid #e8e8e8; margin-bottom: 12px;
+}
+.table-panel { background: #ffffff; border: 1px solid #e8e8e8; padding: 0 12px 12px; }
+.num-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.status-abnormal { color: #cf1322; }
+.status-normal { color: #595959; }
+
+.login-wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; background: #f0f2f5; }
+.login-panel { width: 360px; padding: 32px 32px 16px; background: #ffffff; border: 1px solid #e8e8e8; }
+.login-title { margin: 0 0 24px; font-size: 18px; font-weight: 600; text-align: center; }
