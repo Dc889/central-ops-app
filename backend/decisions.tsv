@@ -1,0 +1,4 @@
+ts	phase	decision	why	evidence	result
+2026-12-29T12:24:28.347Z	schema	按双方表就绪顺序追加外键	工单不在本批范围	README.md	两条工单外键待后续迁移
+2026-12-29T12:24:28.360Z	review	修正有效关系唯一条件	定稿以失效时间为空判定有效	src/main/resources/db/migration/V1__init_p1_core.sql	已按独立审查意见修正
+2026-12-29T12:24:28.360Z	verify	记录运行验证阻塞	Docker 引擎访问受限且无本机 Maven	Docker version 与 build 调用记录	未执行 Maven verify

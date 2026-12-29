@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:central_ops}}
+    username: ${POSTGRES_USER:central_ops}
+    password: ${POSTGRES_PASSWORD}
+  flyway:
+    schemas: ops,audit,demo_ctl,filedata
+    default-schema: ops
+    locations: classpath:db/migration
