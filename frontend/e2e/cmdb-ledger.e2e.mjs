@@ -142,6 +142,44 @@ try {
   check("C04 反例：只读访客 guest01 打开 CMDB 台账，提示无权限、不显示数据、菜单无 CMDB 台账", denied && leaked === 0 && menuHidden);
   await p2.screenshot({ path: path.join(OUT, "07-cmdb-guest-denied.png"), fullPage: true });
   await ctx2.close();
+
+  // 信息架构：7 大业务域、16 个侧边栏叶子入口；细粒度配置在页内 Tabs；外围页面可浏览。
+  const ctx3 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p3 = await ctx3.newPage();
+  await p3.goto(BASE + "/login");
+  await p3.getByRole("button", { name: /登\s*录/ }).waitFor();
+  const panel = await p3.locator(".login-panel").boundingBox();
+  const vp = p3.viewportSize();
+  const centered = !!panel && !!vp && Math.abs((panel.y + panel.height / 2) - vp.height / 2) <= 8;
+  check("登录卡片在视口中垂直居中", centered, panel ? "卡片中心=" + Math.round(panel.y + panel.height / 2) + " 视口中心=" + vp.height / 2 : "未找到登录卡片");
+  await login(p3, "admin01", PASSWORD);
+  await p3.waitForURL("**/cmdb");
+  await p3.locator(".ant-menu-item").first().waitFor();
+  const leafCount = await p3.locator(".ant-menu .ant-menu-item").count();
+  const domains = ["资产中心", "服务台", "监控告警", "日志中心", "AI 中心", "数据洞察", "平台管理"];
+  let domainOk = true;
+  for (const d of domains) if ((await p3.locator(".ant-menu-root").getByText(d, { exact: true }).count()) === 0) domainOk = false;
+  const overviewOk = (await p3.locator(".ant-menu-root").getByText("运维总览", { exact: true }).count()) > 0;
+  const menuText = await p3.locator(".ant-menu-root").innerText();
+  const tenderHit = ["增删改查", "运维人员日志管理", "服务台指标数据分析", "运维人员数据分析可视化", "运维人员报表分析管理"].filter((w) => menuText.includes(w));
+  check("侧边栏为 7 大业务域 + 运维总览，叶子入口共 16 个，且无招标条款式命名", leafCount === 16 && domainOk && overviewOk && tenderHit.length === 0, "叶子=" + leafCount + (tenderHit.length ? " 命中=" + tenderHit.join(",") : ""));
+
+  await p3.locator(".ant-menu-root").getByText("告警中心", { exact: true }).click();
+  await p3.waitForURL("**/monitor/alerts");
+  const tabs = await p3.locator(".ant-tabs-tab").allInnerTexts();
+  check("告警中心页内 Tabs 为告警总览、告警分析、屏蔽规则、丰富规则", ["告警总览", "告警分析", "屏蔽规则", "丰富规则"].every((x) => tabs.includes(x)), tabs.join("/"));
+
+  await p3.locator(".ant-menu-root").getByText("运维总览", { exact: true }).click();
+  await p3.waitForURL("**/overview");
+  const offlineShown = await p3.getByText("gpu-b05").waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+  check("运维总览可浏览，离线服务器列表显示 gpu-b05", offlineShown);
+
+  await p3.locator(".ant-menu-root").getByText("系统与权限", { exact: true }).click();
+  await p3.waitForURL("**/system");
+  const userShown = await p3.getByText("admin01").waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+  check("系统与权限可浏览，用户列表显示演示账号", userShown);
+  await ctx3.close();
+
 } finally {
   await browser.close();
 }

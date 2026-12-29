@@ -126,62 +126,49 @@ function readBody(req) {
   });
 }
 
+// 左侧导航：按真实企业级集中运维平台的业务领域组织为 7 大业务域、16 个侧边栏叶子入口（含运维总览与平台管理）。
+// 招标条款只是验收清单，不作为菜单命名依据；细粒度规则配置收进各工作台的页内 Tabs。
+// 对应关系见 docs/architecture/05_招标必演示项与真实菜单对照表.md。
 const MENUS_ALL = [
-  { key: "cmdb", label: "CMDB 台账", path: "/cmdb" },
-  { key: "entry", label: "入场流程管理", children: [
-    { key: "f01", label: "入场管理流程增删改查", path: "/entry/flows" },
-    { key: "f02", label: "服务级别SLA管理", path: "/entry/sla" },
-    { key: "f03", label: "邮件服务渠道管理", path: "/entry/mail" },
-    { key: "f04", label: "入场服务目录", path: "/entry/catalog" },
+  { key: "overview", label: "运维总览", path: "/overview" },
+  { key: "asset", label: "资产中心", children: [
+    { key: "cmdb", label: "CMDB 台账", path: "/cmdb" },
   ] },
-  { key: "log", label: "运维人员日志管理", children: [
-    { key: "f05", label: "日志清洗", path: "/log/clean" },
-    { key: "f06", label: "日志存储", path: "/log/storage" },
-    { key: "f07", label: "日志脱敏规则配置", path: "/log/mask" },
-    { key: "f08", label: "日志监控告警", path: "/log/alert" },
-    { key: "f09", label: "配置日志仪表盘", path: "/log/dashboard" },
-    { key: "f10", label: "日志聚类分析规则配置", path: "/log/cluster" },
-    { key: "f11", label: "大模型接入管理", path: "/log/models" },
-    { key: "f12", label: "模型授权管理", path: "/log/grants" },
-    { key: "f13", label: "限流策略管理", path: "/log/limits" },
-    { key: "f14", label: "知识库管理", path: "/log/kb" },
-    { key: "f15", label: "Agent智能体", path: "/log/agents" },
+  { key: "service", label: "服务台", children: [
+    { key: "svc-entry", label: "入场工单", path: "/service/entry" },
+    { key: "svc-settings", label: "服务台配置", path: "/service/settings" },
+    { key: "svc-survey", label: "满意度回访", path: "/service/survey" },
   ] },
-  { key: "desk", label: "服务台指标数据分析", children: [
-    { key: "f16", label: "算力服务器监控指标管理", path: "/desk/metrics" },
-    { key: "f17", label: "算力服务器监控插件管理", path: "/desk/plugins" },
-    { key: "f18", label: "算力服务器监控采集任务管理", path: "/desk/tasks" },
-    { key: "f19", label: "算力服务器监控策略管理", path: "/desk/policies" },
-    { key: "f20", label: "算力服务器告警总览", path: "/desk/alerts" },
-    { key: "f21", label: "算力服务器告警分析", path: "/desk/alert-analysis" },
-    { key: "f22", label: "算力服务器告警屏蔽规则管理", path: "/desk/shield" },
-    { key: "f23", label: "算力服务器告警丰富规则管理", path: "/desk/enrich" },
+  { key: "monitor", label: "监控告警", children: [
+    { key: "mon-alerts", label: "告警中心", path: "/monitor/alerts" },
+    { key: "mon-compute", label: "算力监控", path: "/monitor/compute" },
   ] },
-  { key: "survey", label: "满意度回访调查", children: [
-    { key: "f24", label: "问卷设计", path: "/survey/design" },
-    { key: "f25", label: "问卷触发规则管理", path: "/survey/triggers" },
-    { key: "f26", label: "问卷填写人管理", path: "/survey/respondents" },
+  { key: "logs", label: "日志中心", children: [
+    { key: "log-explore", label: "日志检索与看板", path: "/logs/explore" },
+    { key: "log-governance", label: "日志治理", path: "/logs/governance" },
   ] },
-  { key: "viz", label: "运维人员数据分析可视化", children: [
-    { key: "f27", label: "数据源管理", path: "/viz/sources" },
-    { key: "f28", label: "素材管理", path: "/viz/materials" },
-    { key: "f29", label: "大屏模版", path: "/viz/templates" },
-    { key: "f30", label: "演示舱", path: "/viz/cockpit" },
+  { key: "ai", label: "AI 中心", children: [
+    { key: "ai-models", label: "模型服务", path: "/ai/models" },
+    { key: "ai-kb", label: "知识库", path: "/ai/kb" },
+    { key: "ai-agents", label: "智能体", path: "/ai/agents" },
   ] },
-  { key: "report", label: "运维人员报表分析管理", children: [
-    { key: "f31", label: "数据集", path: "/report/datasets" },
-    { key: "f32", label: "数据源", path: "/report/sources" },
+  { key: "insight", label: "数据洞察", children: [
+    { key: "bi-screens", label: "数据大屏", path: "/bi/screens" },
+    { key: "bi-reports", label: "自助报表", path: "/bi/reports" },
   ] },
-  { key: "gw", label: "API 网关", children: [
-    { key: "f33", label: "权限管理", path: "/gw/permissions" },
-    { key: "f34", label: "运行数据查看", path: "/gw/usage" },
+  { key: "platform", label: "平台管理", children: [
+    { key: "gw-manage", label: "API 网关", path: "/gateway" },
+    { key: "sys-access", label: "系统与权限", path: "/system" },
   ] },
 ];
 // 1.7.2：CMDB 轻量台账 R1 ●，R4/R5/R6 ○，R2/R3/R7/R8 —。
 const CMDB_READ = new Set(["R1", "R4", "R5", "R6"]);
 function menusFor(user) {
   const canCmdb = user.roles.some((r) => CMDB_READ.has(r));
-  return MENUS_ALL.filter((m) => m.key !== "cmdb" || canCmdb);
+  if (canCmdb) return MENUS_ALL;
+  return MENUS_ALL
+    .map((m) => (m.children ? { ...m, children: m.children.filter((c) => c.key !== "cmdb") } : m))
+    .filter((m) => m.key !== "cmdb" && (!m.children || m.children.length > 0));
 }
 
 const CI_SORT = new Set(["ci_id", "ci_name", "updated_at"]);

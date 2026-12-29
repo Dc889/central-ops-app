@@ -18,8 +18,9 @@ const BIZ = [
   { biz_id: "BIZ-002", biz_name: "智能文档处理", biz_level: "L2" },
 ];
 const MENUS = [
-  { key: "cmdb", label: "CMDB 台账", path: "/cmdb" },
-  { key: "entry", label: "入场流程管理", children: [{ key: "f01", label: "入场管理流程增删改查", path: "/entry/flows" }] },
+  { key: "overview", label: "运维总览", path: "/overview" },
+  { key: "asset", label: "资产中心", children: [{ key: "cmdb", label: "CMDB 台账", path: "/cmdb" }] },
+  { key: "service", label: "服务台", children: [{ key: "svc-entry", label: "入场工单", path: "/service/entry" }] },
 ];
 
 function me(roles: string[], menus = MENUS) {
@@ -62,7 +63,8 @@ describe("CMDB 台账（API-M02-004 配置项列表）", () => {
     renderApp();
     expect(await screen.findByRole("heading", { name: "CMDB 台账" })).toBeInTheDocument();
     expect(screen.getAllByText("CMDB 台账").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("入场流程管理")).toBeInTheDocument();
+    expect(screen.getByText("入场工单")).toBeInTheDocument();
+    expect(screen.getByText("运维总览")).toBeInTheDocument();
 
     await screen.findByText("gpu-a01");
     for (const col of ["配置项编号", "配置项名称", "配置项类型", "地址", "业务编号", "业务名称", "设备型号", "运行状态", "主维护人"]) {

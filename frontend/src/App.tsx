@@ -5,6 +5,10 @@ import AppLayout from "./layout/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import CmdbLedgerPage from "./pages/cmdb/CmdbLedgerPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
+import WorkbenchPage from "./pages/workbench/WorkbenchPage";
+import OverviewPage from "./pages/overview/OverviewPage";
+import SystemPage from "./pages/system/SystemPage";
+import { WORKBENCHES } from "./pages/workbench/workbenches";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { state } = useAuth();
@@ -21,7 +25,12 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route index element={<Navigate to="/cmdb" replace />} />
+          <Route path="/overview" element={<OverviewPage />} />
           <Route path="/cmdb" element={<CmdbLedgerPage />} />
+          <Route path="/system" element={<SystemPage />} />
+          {WORKBENCHES.map((w) => (
+            <Route key={w.path} path={w.path} element={<WorkbenchPage />} />
+          ))}
           <Route path="*" element={<PlaceholderPage />} />
         </Route>
       </Routes>

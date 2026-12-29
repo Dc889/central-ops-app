@@ -24,8 +24,8 @@ function findLabel(nodes: MenuNode[], path: string): string | undefined {
   return undefined;
 }
 
-function openKeysFor(nodes: MenuNode[], path: string): string[] {
-  return nodes.filter((n) => n.children?.some((c) => c.path === path)).map((n) => n.key);
+function domainKeys(nodes: MenuNode[]): string[] {
+  return nodes.filter((n) => n.children && n.children.length).map((n) => n.key);
 }
 
 export default function AppLayout() {
@@ -35,7 +35,7 @@ export default function AppLayout() {
   const me = state.kind === "authenticated" ? state.me : null;
   const menus = me?.menus ?? [];
   const items = useMemo(() => toItems(menus), [menus]);
-  const openKeys = useMemo(() => openKeysFor(menus, loc.pathname), [menus, loc.pathname]);
+  const openKeys = useMemo(() => domainKeys(menus), [menus]);
 
   return (
     <Layout style={{ minHeight: "100%" }}>
@@ -61,6 +61,7 @@ export default function AppLayout() {
             items={items}
             selectedKeys={[loc.pathname]}
             defaultOpenKeys={openKeys}
+            key={openKeys.join("|")}
             onClick={({ key }) => { if (key.startsWith("/")) nav(key); }}
             style={{ borderInlineEnd: "none" }}
           />

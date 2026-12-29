@@ -40,3 +40,6 @@ test-results/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 浏览器端到端测试截图（可重新生成）
+frontend/e2e-shots/

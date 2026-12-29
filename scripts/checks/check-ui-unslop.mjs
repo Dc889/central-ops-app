@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 前端“去 AI 味”静态卡口：检查 frontend/src 下的源码是否触犯 6 条商务硬约束中可静态识别的红线。
+// 前端“去 AI 味”与信息架构静态卡口：检查 frontend/src 下的源码是否触犯 6 条商务硬约束中可静态识别的红线，
+// 并检查 frontend/src 与 mock/ 下的菜单文案是否照搬招标条款、侧边栏是否平铺过多叶子菜单。
 // 用法：node scripts/checks/check-ui-unslop.mjs [--self-test]
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SRC = path.join(ROOT, "frontend", "src");
-const EXT = new Set([".tsx", ".jsx", ".ts", ".js", ".css", ".less", ".scss", ".html"]);
+const EXT = new Set([".tsx", ".jsx", ".ts", ".js", ".mjs", ".css", ".less", ".scss", ".html"]);
 
 const PURPLE_BLUE = "(?:purple|violet|indigo|blueviolet|mediumpurple|rebeccapurple|blue|royalblue|dodgerblue|cornflowerblue|#(?:6366f1|4f46e5|4338ca|818cf8|a5b4fc|8b5cf6|7c3aed|6d28d9|a78bfa|c4b5fd|9333ea|a855f7|3b82f6|2563eb|1d4ed8|60a5fa|0ea5e9|667eea|764ba2)\\b)";
 
@@ -98,6 +99,81 @@ const RULES = [
   },
 ];
 
+// ---------- 信息架构卡口（AGENTS.md 第 4.1 节） ----------
+// IA-01：禁止把招标条款原文照搬成菜单或页面名称。
+const TENDER_NAMES = [
+  "增删改查",
+  "运维人员日志管理",
+  "服务台指标数据分析",
+  "运维人员数据分析可视化",
+  "运维人员报表分析管理",
+  "入场流程管理",
+  "入场管理流程",
+  "满意度回访调查",
+  "日志安全智能分析",
+];
+const MAX_LEAVES_TOTAL = 16;
+const MAX_LEAVES_PER_DOMAIN = 3;
+
+function scanTenderNames(text) {
+  const found = [];
+  for (const name of TENDER_NAMES) {
+    let from = 0;
+    let idx;
+    while ((idx = text.indexOf(name, from)) >= 0) {
+      found.push({ rule: "IA-01", name: "禁止招标条款式菜单命名“" + name + "”", line: lineOf(text, idx) });
+      from = idx + name.length;
+    }
+  }
+  return found;
+}
+
+// 从源码中取出 const <name> = [ ... ] 的数组字面量并求值（仅对象、字符串、数组）。
+function extractArray(text, name) {
+  const at = text.indexOf("const " + name);
+  if (at < 0) return null;
+  const start = text.indexOf("[", at);
+  if (start < 0) return null;
+  let depth = 0, quote = null;
+  for (let p = start; p < text.length; p++) {
+    const ch = text[p];
+    if (quote) {
+      if (ch === "\\") p++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; continue; }
+    if (ch === "[") depth++;
+    else if (ch === "]") { depth--; if (depth === 0) return text.slice(start, p + 1); }
+  }
+  return null;
+}
+
+function leafCount(node) {
+  if (!node.children || !node.children.length) return 1;
+  return node.children.reduce((s, c) => s + leafCount(c), 0);
+}
+
+// IA-02：侧边栏叶子菜单总数不超过 16，单个一级业务域下不超过 3。
+function checkSidebar(text) {
+  const problems = [];
+  const literal = extractArray(text, "MENUS_ALL");
+  if (literal === null) return { problems, leaves: null };
+  let menus;
+  try { menus = new Function("return (" + literal + ");")(); } catch (e) {
+    return { problems: ["IA-02 无法解析 MENUS_ALL：" + e.message], leaves: null };
+  }
+  let total = 0;
+  for (const domain of menus) {
+    const n = leafCount(domain);
+    total += n;
+    if (domain.children && domain.children.length && n > MAX_LEAVES_PER_DOMAIN) {
+      problems.push("IA-02 一级业务域“" + domain.label + "”下有 " + n + " 个叶子菜单，超过 " + MAX_LEAVES_PER_DOMAIN + " 个；细粒度规则配置须收进页内 Tabs");
+    }
+  }
+  if (total > MAX_LEAVES_TOTAL) problems.push("IA-02 侧边栏叶子菜单共 " + total + " 个，超过 " + MAX_LEAVES_TOTAL + " 个；细粒度规则配置须收进页内 Tabs");
+  return { problems, leaves: total };
+}
 function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
 }
@@ -188,6 +264,7 @@ function selfTest() {
     "<span>在线</span>",
   ];
   let fail = 0;
+  let iaCases = 0;
   for (const [rule, sample] of bad) {
     const hits = scanText(sample).filter((h) => h.rule === rule);
     if (!hits.length) { fail++; console.error("  自测失败：坏样例未被 " + rule + " 拦截 -> " + sample); }
@@ -196,11 +273,41 @@ function selfTest() {
     const hits = scanText(sample);
     if (hits.length) { fail++; console.error("  自测失败：正常样例被误拦 " + hits.map((h) => h.rule).join(",") + " -> " + sample); }
   }
+  const badIa = [
+    '{ key: "f01", label: "入场管理流程增删改查", path: "/entry/flows" },',
+    '{ key: "log", label: "运维人员日志管理", children: [] },',
+    '{ key: "desk", label: "服务台指标数据分析", children: [] },',
+    '{ key: "viz", label: "运维人员数据分析可视化", children: [] },',
+    '{ key: "report", label: "运维人员报表分析管理", children: [] },',
+  ];
+  const goodIa = [
+    '{ key: "svc-entry", label: "入场工单", path: "/service/entry" },',
+    '{ key: "logs", label: "日志中心", children: [{ key: "log-governance", label: "日志治理", path: "/logs/governance" }] },',
+    '{ key: "shield", label: "屏蔽规则" },',
+  ];
+  for (const sample of badIa) {
+    if (!scanTenderNames(sample).length) { fail++; console.error("  自测失败：招标条款式命名未被 IA-01 拦截 -> " + sample); }
+  }
+  for (const sample of goodIa) {
+    if (scanTenderNames(sample).length) { fail++; console.error("  自测失败：正常业务菜单被 IA-01 误拦 -> " + sample); }
+  }
+  const menuSrc = (domains) => 'const MENUS_ALL = ' + JSON.stringify(domains) + ';';
+  const kids = (prefix, n) => Array.from({ length: n }, (_, i) => ({ key: prefix + i, label: '菜单项' + i, path: '/' + prefix + '/' + i }));
+  const flatRes = checkSidebar(menuSrc([{ key: 'log', label: '日志中心', children: kids('l', 11) }]));
+  if (!flatRes.problems.some((p) => p.includes('超过 ' + MAX_LEAVES_PER_DOMAIN + ' 个'))) { fail++; console.error('  自测失败：平铺 11 个叶子菜单的侧边栏未被 IA-02 拦截'); }
+  const seventeen = Array.from({ length: 7 }, (_, d) => ({ key: 'd' + d, label: '业务域' + d, children: kids('d' + d + 'x', 3) }));
+  const sevRes = checkSidebar(menuSrc(seventeen));
+  if (!sevRes.problems.some((p) => p.includes('共 21 个'))) { fail++; console.error('  自测失败：叶子菜单总数超过 16 未被 IA-02 拦截 -> ' + sevRes.problems.join(';')); }
+  if (checkSidebar(menuSrc([{ key: 'svc', label: '服务台', children: kids('s', 4) }])).problems.length === 0) { fail++; console.error('  自测失败：单个业务域 4 个叶子菜单未被 IA-02 拦截'); }
+  const tidyRes = checkSidebar(menuSrc([{ key: 'asset', label: '资产中心', children: [{ key: 'cmdb', label: 'CMDB 台账', path: '/cmdb' }] }, { key: 'ai', label: 'AI 中心', children: kids('a', 3) }]));
+  if (tidyRes.problems.length || tidyRes.leaves !== 4) { fail++; console.error('  自测失败：合规侧边栏被 IA-02 误拦或叶子计数错误 -> ' + tidyRes.problems.join(';') + ' leaves=' + tidyRes.leaves); }
+  iaCases = badIa.length + goodIa.length + 4;
+
   if (fail) {
     console.error("[check:ui-unslop] 自测不通过：" + fail + " 项");
     return false;
   }
-  console.log("[check:ui-unslop] 自测通过：" + bad.length + " 个违规样例全部被拦截，" + good.length + " 个正常商务样例全部放行");
+  console.log("[check:ui-unslop] 自测通过：" + bad.length + " 个违规样例全部被拦截，" + good.length + " 个正常商务样例全部放行；信息架构 " + iaCases + " 个样例（招标条款命名、侧边栏叶子数）判定正确");
   return true;
 }
 
@@ -216,14 +323,28 @@ if (!fs.existsSync(SRC)) {
   const problems = [];
   for (const f of files) {
     const rel = path.relative(ROOT, f).split(path.sep).join("/");
-    for (const h of scanText(fs.readFileSync(f, "utf8"))) problems.push(rel + ":" + h.line + "  " + h.rule + " " + h.name);
+    const text = fs.readFileSync(f, "utf8");
+    for (const h of scanText(text)) problems.push(rel + ":" + h.line + "  " + h.rule + " " + h.name);
+    for (const h of scanTenderNames(text)) problems.push(rel + ":" + h.line + "  " + h.rule + " " + h.name);
+  }
+  // 模拟服务及其菜单文件：检查招标条款式命名与侧边栏叶子数。
+  const MOCK = path.join(ROOT, "mock");
+  const mockFiles = fs.existsSync(MOCK) ? walk(MOCK, []) : [];
+  let leaves = null;
+  for (const f of mockFiles) {
+    const rel = path.relative(ROOT, f).split(path.sep).join("/");
+    const text = fs.readFileSync(f, "utf8");
+    for (const h of scanTenderNames(text)) problems.push(rel + ":" + h.line + "  " + h.rule + " " + h.name);
+    const sb = checkSidebar(text);
+    for (const p of sb.problems) problems.push(rel + "  " + p);
+    if (sb.leaves !== null) leaves = sb.leaves;
   }
   if (problems.length) {
     ok = false;
     console.error("[check:ui-unslop] 不通过：" + problems.length + " 处违规");
     for (const p of problems) console.error("  " + p);
   } else {
-    console.log("[check:ui-unslop] 通过：检查 frontend/src 下 " + files.length + " 个文件，0 违规");
+    console.log("[check:ui-unslop] 通过：检查 frontend/src 下 " + files.length + " 个文件、mock 下 " + mockFiles.length + " 个文件，0 违规" + (leaves !== null ? "；侧边栏叶子菜单 " + leaves + " 个（上限 " + MAX_LEAVES_TOTAL + "）" : ""));
   }
 }
 
