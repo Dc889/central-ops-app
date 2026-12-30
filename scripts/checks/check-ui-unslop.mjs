@@ -97,6 +97,17 @@ const RULES = [
       return nestedJsx(text, "(?:Modal|Drawer)");
     },
   },
+  {
+    id: "UI-08",
+    name: "禁止界面与注释夹带修改过程性话术",
+    test(text) {
+      const out = [];
+      const re = /已彻底移除|已移除原架构|原架构中不存在|本次架构校准|本次校准说明|上一版已删|此前版本已/g;
+      let m;
+      while ((m = re.exec(text))) out.push(m.index);
+      return out;
+    },
+  },
 ];
 
 // ---------- 信息架构卡口（AGENTS.md 第 4.1 节） ----------
