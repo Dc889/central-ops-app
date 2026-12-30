@@ -45,14 +45,29 @@ export function isGenerated(metric: string, points: SeriesPoint[]): boolean {
   });
 }
 
-export function isGeneratedSeries(metric: string, ci: string): boolean {
-  return generatedSeries.has(metric + "|" + ci);
+export interface SeriesFilter { slotNo?: number | null; cardId?: string | null }
+
+export function seriesFilter({ slotNo, cardId }: SeriesFilter = {}) {
+  const numericCard = cardId != null && /^\d+$/.test(cardId);
+  return {
+    slot_no: slotNo ?? (numericCard ? Number(cardId) : undefined),
+    card_id: numericCard ? undefined : cardId ?? undefined,
+  };
 }
 
-export async function fetchSeries(metric: string, ci: string): Promise<SeriesPoint[]> {
-  const d = await api.get<{ points: SeriesPoint[] }>("/mon/series", { metric_code: metric, ci_id: ci });
+export function seriesKey(metric: string, ci: string, filter: SeriesFilter = {}): string {
+  const { slot_no, card_id } = seriesFilter(filter);
+  return JSON.stringify([metric, ci, slot_no ?? null, card_id ?? null]);
+}
+
+export function isGeneratedSeries(metric: string, ci: string, filter: SeriesFilter = {}): boolean {
+  return generatedSeries.has(seriesKey(metric, ci, filter));
+}
+
+export async function fetchSeries(metric: string, ci: string, filter: SeriesFilter = {}): Promise<SeriesPoint[]> {
+  const d = await api.get<{ points: SeriesPoint[] }>("/mon/series", { metric_code: metric, ci_id: ci, ...seriesFilter(filter) });
   const incoming = aggregatePoints(d.points ?? []);
-  const key = metric + "|" + ci;
+  const key = seriesKey(metric, ci, filter);
   if (isGenerated(metric, d.points ?? [])) generatedSeries.add(key);
   else generatedSeries.delete(key);
   if (!incoming.length) { history.delete(key); return []; }

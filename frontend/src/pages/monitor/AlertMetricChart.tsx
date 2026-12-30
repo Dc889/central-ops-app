@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
-import MetricChart, { fetchSeries, isTemperature, type SeriesPoint } from "./MetricChart";
+import MetricChart, { fetchSeries, seriesKey, isTemperature, type SeriesPoint, type SeriesFilter } from "./MetricChart";
 import { useLiveTask } from "./LiveRefresh";
 
 interface MetricInfo { metric_code: string; metric_name: string; unit: string | null }
@@ -16,10 +16,10 @@ const KNOWN: Record<string, { name: string; unit: string }> = {
   accel_power: { name: "算力卡功耗", unit: "W" },
 };
 
-export default function AlertMetricChart({ ciId, metricCode, fallback = [], paused = false }: {
+export default function AlertMetricChart({ ciId, metricCode, fallback = [], paused = false, slotNo, cardId }: {
   ciId?: string | null; metricCode?: string | null; fallback?: SeriesPoint[]; paused?: boolean;
-}) {
-  const key = (metricCode ?? "") + "|" + (ciId ?? "");
+} & SeriesFilter) {
+  const key = seriesKey(metricCode ?? "", ciId ?? "", { slotNo, cardId });
   const [state, setState] = useState<{ key: string; points: SeriesPoint[]; info?: MetricInfo; failed?: boolean } | null>(null);
   const seq = useRef(0);
   const infoRef = useRef<MetricInfo[] | null>(null);
@@ -31,7 +31,7 @@ export default function AlertMetricChart({ ciId, metricCode, fallback = [], paus
     const id = ++seq.current;
     if (!ciId || !metricCode) { setState({ key, points: [], failed: true }); return; }
     try {
-      const points = await fetchSeries(metricCode, ciId);
+      const points = await fetchSeries(metricCode, ciId, { slotNo, cardId });
       if (!KNOWN[metricCode] && !infoRef.current) {
         try { infoRef.current = (await api.get<{ items: MetricInfo[] }>("/mon/metrics", { page: 1, page_size: 100 })).items; }
         catch { infoRef.current = []; }
@@ -40,7 +40,7 @@ export default function AlertMetricChart({ ciId, metricCode, fallback = [], paus
     } catch {
       if (id === seq.current) setState((prev) => prev?.key === key && !prev.failed ? prev : { key, points: [], failed: true });
     }
-  }, [ciId, metricCode, key]);
+  }, [ciId, metricCode, key, slotNo, cardId]);
 
   useEffect(() => {
     void load();
