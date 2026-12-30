@@ -20,3 +20,12 @@ spring:
 centralops:
   demo-password: ${VERIFY_PASSWORD:${MOCK_PASSWORD:Mock@2026demo}}
   env: ${CENTRALOPS_ENV:demo}
+  gateway:
+    enabled: ${GATEWAY_ENABLED:true}
+    bind-host: ${GATEWAY_BIND:0.0.0.0}
+    port: ${GATEWAY_PORT:8081}
+    upstream: ${GATEWAY_UPSTREAM:http://127.0.0.1:${SERVER_PORT:18080}}
+    app-code: ${VERIFY_GATEWAY_APP_CODE:${GATEWAY_APP_CODE:mock-verifier}}
+    app-secret: ${VERIFY_GATEWAY_APP_SECRET:${GATEWAY_APP_SECRET:mock-gateway-secret}}
+    # 默认同进程 SecureRandom 生成；独立网关进程时与 GATEWAY_INTERNAL_TOKEN 对齐。
+    internal-token: ${GATEWAY_INTERNAL_TOKEN:}

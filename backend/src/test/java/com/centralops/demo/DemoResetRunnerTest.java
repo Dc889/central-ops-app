@@ -1,0 +1,74 @@
+package com.centralops.demo;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+
+class DemoResetRunnerTest {
+    @Test
+    @SuppressWarnings("unchecked")
+    void runsSevenStepsAndMarksSuccess() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        List<String> sqls = new ArrayList<>();
+        when(jdbc.update(anyString(), any(Object[].class))).thenAnswer(inv -> {
+            sqls.add(inv.getArgument(0));
+            return 1;
+        });
+        when(jdbc.update(anyString())).thenAnswer(inv -> {
+            sqls.add(inv.getArgument(0));
+            return 1;
+        });
+        when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
+        when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(1);
+        when(jdbc.queryForObject(contains("OFFLINE"), eq(Integer.class))).thenReturn(1);
+
+        new DemoResetRunner(jdbc).run("RJ001", 2);
+
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("reset_status = 'SUCCESS'")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = false")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void keepsPausedOnBaselineFailure() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        List<String> sqls = new ArrayList<>();
+        when(jdbc.update(anyString(), any(Object[].class))).thenAnswer(inv -> {
+            sqls.add(inv.getArgument(0));
+            return 1;
+        });
+        when(jdbc.update(anyString())).thenAnswer(inv -> {
+            sqls.add(inv.getArgument(0));
+            return 1;
+        });
+        when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
+        when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(0);
+
+        new DemoResetRunner(jdbc).run("RJ002", 2);
+
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("FAILED")));
+        assertTrue(sqls.stream().noneMatch(s -> s.contains("reset_status = 'SUCCESS'")));
+    }
+
+    @Test
+    void sha256IsStable() {
+        assertEquals(DemoResetService.sha256("abc"), DemoResetService.sha256("abc"));
+        assertEquals(64, DemoResetService.sha256("abc").length());
+    }
+}
