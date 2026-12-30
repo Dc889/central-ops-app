@@ -24,6 +24,36 @@ public class LogClusterService {
         return PageSupport.pageData(items, total==null?0:total, p, size);
     }
 
+    public Map<String, Object> listRuns(Integer page, Integer pageSize, Boolean saved) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        String where = " WHERE deleted=false ";
+        List<Object> args = new ArrayList<>();
+        if (saved != null) {
+            where += " AND saved=? ";
+            args.add(saved);
+        }
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.log_cluster_run" + where, Integer.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args); pageArgs.add(size); pageArgs.add((p-1)*size);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT cluster_run_id, cluster_rule_id, parent_run_id, user_id, saved, status, error_code, summary, row_version, updated_at FROM ops.log_cluster_run"
+                        + where + " ORDER BY updated_at DESC, cluster_run_id DESC LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("cluster_run_id", rs.getString("cluster_run_id"));
+                    m.put("cluster_rule_id", rs.getString("cluster_rule_id"));
+                    m.put("parent_run_id", rs.getString("parent_run_id"));
+                    m.put("user_id", rs.getString("user_id"));
+                    m.put("saved", rs.getBoolean("saved"));
+                    m.put("status", rs.getString("status"));
+                    m.put("error_code", rs.getString("error_code"));
+                    m.put("summary", json.map(rs.getObject("summary")));
+                    m.put("row_version", rs.getInt("row_version"));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
+                    return m;
+                }, pageArgs.toArray());
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
     @Transactional
     public Map<String, Object> createRule(Map<String, Object> body, UserPrincipal user) {
         if (str(body.get("rule_name")).isBlank()) throw new ApiException(ErrorCode.VALIDATION_FAILED, "rule_name", "规则名称必填");

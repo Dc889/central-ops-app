@@ -29,6 +29,11 @@ public class KbController {
         UserPrincipal u = write(request); return ApiResponse.success(service.create(body, u), request);
     }
 
+    @GetMapping("/api/v1/kb/{id}/docs")
+    public ApiResponse<Map<String, Object>> listDocs(@PathVariable String id, @RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        read(request); return ApiResponse.success(service.listDocs(id, page, pageSize), request);
+    }
+
     @PostMapping("/api/v1/kb/{id}/docs")
     public ApiResponse<Map<String, Object>> addDoc(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request) {
         UserPrincipal u = write(request); return ApiResponse.success(service.addDoc(id, body, u), request);

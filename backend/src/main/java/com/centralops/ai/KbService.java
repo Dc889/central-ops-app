@@ -43,6 +43,27 @@ public class KbService {
         return requireKb(id);
     }
 
+    public Map<String, Object> listDocs(String kbId, Integer page, Integer pageSize) {
+        requireKb(kbId);
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.kb_doc WHERE kb_id=? AND deleted=false", Integer.class, kbId);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT doc_id, kb_id, title, status, chunk_count, data_level, row_version, updated_at FROM ops.kb_doc WHERE kb_id=? AND deleted=false ORDER BY doc_id LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("doc_id", rs.getString(1));
+                    m.put("kb_id", rs.getString(2));
+                    m.put("title", rs.getString(3));
+                    m.put("status", rs.getString(4));
+                    m.put("chunk_count", rs.getInt(5));
+                    m.put("data_level", rs.getString(6));
+                    m.put("row_version", rs.getInt(7));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(8)));
+                    return m;
+                }, kbId, size, (p-1)*size);
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
     @Transactional
     public Map<String, Object> addDoc(String kbId, Map<String, Object> body, UserPrincipal user) {
         requireKb(kbId);

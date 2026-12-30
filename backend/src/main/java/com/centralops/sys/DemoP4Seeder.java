@@ -44,6 +44,7 @@ public class DemoP4Seeder {
         seedModels(epoch);
         seedAppAndGrant(epoch);
         seedKb(epoch);
+        seedAgent(epoch);
         seedLogsAndAlert(epoch);
         seedSequences(epoch);
         LOG.info("P4 demo seed data ready");
@@ -206,6 +207,16 @@ public class DemoP4Seeder {
                 """,
                 epoch,
                 seedTime(9, 30));
+        jdbc.update(
+                """
+                INSERT INTO ops.log_storage_job (
+                  job_id, cluster_id, job_kind, job_type, processed, duration_ms, result, status, reset_epoch, created_at, updated_at)
+                VALUES ('SJ000001', 'LC000001', 'TIER', 'TIER', 6, 120, 'SUCCESS', 'SUCCESS', ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                epoch,
+                seedTime(9, 40),
+                seedTime(9, 40));
     }
 
     private void seedMonitor(int epoch) {
@@ -255,6 +266,24 @@ public class DemoP4Seeder {
                 """,
                 epoch,
                 seedTime(8, 40));
+        Map<String, Object> summary = Map.of("group_count", 5, "total", 200, "scattered", 0, "noise", 0);
+        List<Map<String, Object>> groups = List.of(
+                Map.of("group_id", "CRUN000001-G1", "template", "session opened for user <*>", "count", 110, "ratio", 55.0, "sample", "session opened for user user1"),
+                Map.of("group_id", "CRUN000001-G2", "template", "command executed <*>", "count", 40, "ratio", 20.0, "sample", "command executed user2"),
+                Map.of("group_id", "CRUN000001-G3", "template", "file transferred <*>", "count", 20, "ratio", 10.0, "sample", "file transferred user3"),
+                Map.of("group_id", "CRUN000001-G4", "template", "login failed for user <*>", "count", 18, "ratio", 9.0, "sample", "login failed for user rank01", "label", "疑似异常"),
+                Map.of("group_id", "CRUN000001-G5", "template", "session closed for user <*>", "count", 12, "ratio", 6.0, "sample", "session closed for user user5"));
+        jdbc.update(
+                """
+                INSERT INTO ops.log_cluster_run (
+                  cluster_run_id, cluster_rule_id, user_id, params_json, summary, groups_json, saved, status, reset_epoch, updated_at)
+                VALUES ('CRUN000001', 'CL000001', 'sec01', '{}'::jsonb, ?::jsonb, ?::jsonb, true, 'SUCCESS', ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                json.jsonb(summary),
+                json.jsonb(groups),
+                epoch,
+                seedTime(8, 45));
     }
 
     private void seedModels(int epoch) {
@@ -374,6 +403,53 @@ public class DemoP4Seeder {
         }
     }
 
+    private void seedAgent(int epoch) {
+        jdbc.update(
+                """
+                INSERT INTO ops.agent_plugin (plugin_key, plugin_name, reset_epoch, updated_at)
+                VALUES ('high-risk-review', '高危命令研判', ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                epoch,
+                seedTime(9, 10));
+        jdbc.update(
+                """
+                INSERT INTO ops.agent_plugin_version (
+                  plugin_key, plugin_version, status, source_files, dev_mode, app_id, model_id, kb_ids, tool_ids, debugged, reset_epoch, updated_at)
+                VALUES ('high-risk-review', '1.0.0', 'PUBLISHED', ?, 'TEMPLATE', 'APP000001', 'llm-private-chat',
+                  ?::jsonb, ?::jsonb, true, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                "manifest.json\nprompt: 根据日志告警、知识片段和只读工具结果给出研判结论。\nmain.py: def run(ctx):\n    return ctx.conclude()",
+                json.jsonb(List.of("KB000001")),
+                json.jsonb(List.of("log_query", "alert_query")),
+                epoch,
+                seedTime(9, 11));
+        jdbc.update(
+                """
+                INSERT INTO ops.agent_run (
+                  run_id, plugin_key, plugin_version, app_id, user_id, alert_id, model_id, chunk_ids, trace, conclusion,
+                  latency_ms, status, mode, reset_epoch, updated_at)
+                VALUES ('RUN000001', 'high-risk-review', '1.0.0', 'APP000001', 'ops01', 'LA000001', 'llm-private-chat',
+                  ?::jsonb, ?::jsonb, ?::jsonb, 1380, 'SUCCESS', 'RUN', ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                json.jsonb(List.of("CK000001", "CK000002")),
+                json.jsonb(List.of(
+                        Map.of("step", "鉴权预检", "status", "SUCCESS"),
+                        Map.of("step", "限流预检", "status", "SUCCESS"),
+                        Map.of("step", "知识检索", "status", "SUCCESS", "hits", 2),
+                        Map.of("step", "只读工具", "status", "SUCCESS", "tools", List.of("log_query", "alert_query")),
+                        Map.of("step", "外发校验与模型输出", "status", "SUCCESS"),
+                        Map.of("step", "研判结论", "status", "SUCCESS"))),
+                json.jsonb(Map.of(
+                        "risk", "高",
+                        "summary", "命中高危命令处置规范，建议核对变更单并通知主机责任人。",
+                        "advice", "确认告警后转事件工单。")),
+                epoch,
+                seedTime(9, 12));
+    }
+
     private void seedLogsAndAlert(int epoch) {
         for (int i = 0; i < 5; i++) {
             String logId = String.format("LG%06d", i + 1);
@@ -435,11 +511,11 @@ public class DemoP4Seeder {
             {"log_alert", 2L},
             {"log_dash", 2L},
             {"log_cluster_rule", 2L},
-            {"log_cluster_run", 1L},
+            {"log_cluster_run", 2L},
             {"log_access", 1L},
             {"log_event", 7L},
             {"log_store_fail", 2L},
-            {"log_storage_job", 1L},
+            {"log_storage_job", 2L},
             {"llm_grant", 2L},
             {"llm_rate", 2L},
             {"gw_app", 2L},
@@ -447,7 +523,7 @@ public class DemoP4Seeder {
             {"kb", 2L},
             {"kb_doc", 2L},
             {"kb_chunk", 4L},
-            {"agent_run", 1L}
+            {"agent_run", 2L}
         };
         for (Object[] s : seqs) {
             jdbc.update(

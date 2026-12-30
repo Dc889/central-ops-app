@@ -55,11 +55,23 @@ public class LlmController {
         UserPrincipal u = writeLlm(request); return ApiResponse.success(service.revokeGrant(id, u), request);
     }
 
+    @GetMapping("/api/v1/apps")
+    public ApiResponse<Map<String, Object>> listApps(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireLlmRead(u);
+        return ApiResponse.success(service.listApps(page, pageSize, u), request);
+    }
+
     @PostMapping("/api/v1/apps")
     public ApiResponse<Map<String, Object>> createApp(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         RequestContext.forWrite(request, demo, sessions.currentResetEpoch());
         UserPrincipal u = AuthSupport.requireUser(request); access.requireAppWrite(u);
         return ApiResponse.success(service.createApp(body, u), request);
+    }
+
+    @GetMapping("/api/v1/llm/rate-policies")
+    public ApiResponse<Map<String, Object>> ratePolicies(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireLogSecRead(u);
+        return ApiResponse.success(service.listRatePolicies(page, pageSize), request);
     }
 
     @GetMapping("/api/v1/apps/{id}/credentials")

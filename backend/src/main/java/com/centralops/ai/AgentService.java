@@ -185,22 +185,46 @@ public class AgentService {
         return Map.of("run_id", runId, "job_id", "JOB-"+runId, "status", "SUCCESS");
     }
 
+    public Map<String, Object> listRuns(Integer page, Integer pageSize, String alertId, UserPrincipal user) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        boolean ownOnly = user.hasAnyRole("R4") && !user.hasAnyRole("R1", "R6");
+        String where = " WHERE deleted=false ";
+        List<Object> args = new ArrayList<>();
+        if (ownOnly) {
+            where += " AND user_id=? ";
+            args.add(user.userId());
+        }
+        if (alertId != null && !alertId.isBlank()) {
+            where += " AND alert_id=? ";
+            args.add(alertId.trim());
+        }
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.agent_run" + where, Integer.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args); pageArgs.add(size); pageArgs.add((p-1)*size);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT * FROM ops.agent_run" + where + " ORDER BY updated_at DESC, run_id DESC LIMIT ? OFFSET ?",
+                (rs,i)->runOut(rs), pageArgs.toArray());
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
     public Map<String, Object> getRun(String runId) {
-        List<Map<String, Object>> rows = jdbc.query("SELECT * FROM ops.agent_run WHERE run_id=? AND deleted=false", (rs,i)->{
-            Map<String,Object> m=new LinkedHashMap<>();
-            m.put("run_id", rs.getString("run_id")); m.put("plugin_key", rs.getString("plugin_key"));
-            m.put("plugin_version", rs.getString("plugin_version")); m.put("app_id", rs.getString("app_id"));
-            m.put("user_id", rs.getString("user_id")); m.put("alert_id", rs.getString("alert_id"));
-            m.put("model_id", rs.getString("model_id")); m.put("chunk_ids", json.stringList(rs.getObject("chunk_ids")));
-            m.put("trace", json.mapList(rs.getObject("trace"))); m.put("conclusion", json.map(rs.getObject("conclusion")));
-            m.put("latency_ms", rs.getObject("latency_ms")); m.put("status", rs.getString("status"));
-            m.put("error_code", rs.getString("error_code")); m.put("mode", rs.getString("mode"));
-            m.put("feedback", json.map(rs.getObject("feedback")));
-            m.put("row_version", rs.getInt("row_version")); m.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
-            return m;
-        }, runId);
+        List<Map<String, Object>> rows = jdbc.query("SELECT * FROM ops.agent_run WHERE run_id=? AND deleted=false", (rs,i)->runOut(rs), runId);
         if (rows.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
         return rows.getFirst();
+    }
+
+    private Map<String, Object> runOut(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Map<String,Object> m=new LinkedHashMap<>();
+        m.put("run_id", rs.getString("run_id")); m.put("plugin_key", rs.getString("plugin_key"));
+        m.put("plugin_version", rs.getString("plugin_version")); m.put("app_id", rs.getString("app_id"));
+        m.put("user_id", rs.getString("user_id")); m.put("alert_id", rs.getString("alert_id"));
+        m.put("model_id", rs.getString("model_id")); m.put("chunk_ids", json.stringList(rs.getObject("chunk_ids")));
+        m.put("trace", json.mapList(rs.getObject("trace"))); m.put("conclusion", json.map(rs.getObject("conclusion")));
+        m.put("latency_ms", rs.getObject("latency_ms")); m.put("status", rs.getString("status"));
+        m.put("error_code", rs.getString("error_code")); m.put("mode", rs.getString("mode"));
+        Map<String, Object> feedback = json.map(rs.getObject("feedback"));
+        m.put("feedback", feedback == null || feedback.isEmpty() ? null : feedback);
+        m.put("row_version", rs.getInt("row_version")); m.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
+        return m;
     }
 
     @Transactional
