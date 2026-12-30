@@ -28,6 +28,9 @@ public class JsonSupport {
     }
 
     public <T> T read(Object raw, TypeReference<T> type) {
+        if (raw instanceof PGobject pg) {
+            raw = pg.getValue();
+        }
         if (raw == null) {
             return null;
         }
