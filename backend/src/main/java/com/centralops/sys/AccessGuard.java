@@ -222,6 +222,46 @@ public class AccessGuard {
         requireRoles(user, "R4", "R6");
     }
 
+    public void requireVisRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R5", "R6");
+    }
+
+    public void requireVisWrite(UserPrincipal user) {
+        requireRoles(user, "R1", "R6");
+    }
+
+    public void requireRptRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R6");
+    }
+
+    public void requireRptWrite(UserPrincipal user, String path) {
+        requireRoles(user, "R6");
+    }
+
+    public void requirePlay(UserPrincipal user) {
+        requireRoles(user, "R1", "R2", "R3", "R4", "R5", "R6", "R7");
+    }
+
+    public void requireGwRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireGwWrite(UserPrincipal user, String path, String method) {
+        if (path != null && path.contains("/gw/apis/level")) {
+            requireRoles(user, "R1");
+            return;
+        }
+        if (path != null && (path.endsWith("/credentials") || path.contains("/gw/credentials/"))) {
+            requireRoles(user, "R1", "R6");
+            return;
+        }
+        if (path != null && path.endsWith("/approve")) {
+            requireRoles(user, "R1");
+            return;
+        }
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
     private void deny(UserPrincipal user, String objectType, String objectId, String action, String... roles) {
         HttpServletRequest request = currentRequest();
         if (request == null) {

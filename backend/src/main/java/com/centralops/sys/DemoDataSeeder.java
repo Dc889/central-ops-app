@@ -36,18 +36,21 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final String demoPassword;
     private final DemoP3Seeder p3Seeder;
     private final DemoP4Seeder p4Seeder;
+    private final DemoP5Seeder p5Seeder;
 
     public DemoDataSeeder(
             JdbcTemplate jdbc,
             PasswordEncoder passwords,
             @Value("${centralops.demo-password}") String demoPassword,
             DemoP3Seeder p3Seeder,
-            DemoP4Seeder p4Seeder) {
+            DemoP4Seeder p4Seeder,
+            DemoP5Seeder p5Seeder) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.demoPassword = demoPassword;
         this.p3Seeder = p3Seeder;
         this.p4Seeder = p4Seeder;
+        this.p5Seeder = p5Seeder;
     }
 
     @Override
@@ -67,6 +70,15 @@ public class DemoDataSeeder implements ApplicationRunner {
         ensureP2Seed(EPOCH);
         ensureP3Seed(EPOCH);
         ensureP4Seed(EPOCH);
+        ensureP5Seed(EPOCH);
+    }
+
+    /** 数据大屏、自助报表与 API 网关演示数据：按主键补齐。 */
+    @Transactional
+    public void ensureP5Seed(int epoch) {
+        LOG.info("Ensuring P5 demo seed data");
+        p5Seeder.ensureP5Seed(epoch);
+        LOG.info("P5 demo seed data ready");
     }
 
     /** 服务台与工单演示数据：按主键补齐。 */

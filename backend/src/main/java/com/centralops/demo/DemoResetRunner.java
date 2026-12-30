@@ -1,5 +1,6 @@
 package com.centralops.demo;
 
+import com.centralops.p5.P5Sidecar;
 import com.centralops.sys.DemoDataSeeder;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -89,12 +90,43 @@ public class DemoResetRunner {
             "ops.log_parse_failure",
             "ops.log_clean_rule");
 
+    /** 按外键依赖顺序：子表在前。 */
+    private static final List<String> P5_TABLES = List.of(
+            "ops.gw_debug_cred",
+            "ops.gw_rate_bucket",
+            "ops.gw_stat_minute",
+            "ops.gw_access_log",
+            "ops.gw_grant",
+            "ops.gw_perm_request_item",
+            "ops.gw_perm_request",
+            "ops.gw_api",
+            "ops.gw_component",
+            "ops.stat_snapshot",
+            "ops.rpt_dataset_field",
+            "ops.rpt_dataset",
+            "ops.rpt_folder",
+            "ops.rpt_datasource",
+            "ops.vis_cockpit_access",
+            "ops.vis_cockpit_grant",
+            "ops.vis_cockpit_item",
+            "ops.vis_cockpit",
+            "ops.vis_screen",
+            "ops.vis_source_ref",
+            "ops.vis_asset_ref",
+            "ops.vis_template",
+            "ops.vis_asset",
+            "ops.vis_asset_blob",
+            "ops.rpt_file_table",
+            "ops.vis_datasource");
+
     private final JdbcTemplate jdbc;
     private final DemoDataSeeder seeder;
+    private final P5Sidecar p5Sidecar;
 
-    public DemoResetRunner(JdbcTemplate jdbc, DemoDataSeeder seeder) {
+    public DemoResetRunner(JdbcTemplate jdbc, DemoDataSeeder seeder, P5Sidecar p5Sidecar) {
         this.jdbc = jdbc;
         this.seeder = seeder;
+        this.p5Sidecar = p5Sidecar;
     }
 
     public void run(String resetJobId, int resetEpoch) {
@@ -186,6 +218,9 @@ public class DemoResetRunner {
             jdbc.update("UPDATE " + table + " SET reset_epoch = ? WHERE deleted = false", resetEpoch);
         }
 
+        for (String table : P5_TABLES) {
+            jdbc.update("DELETE FROM " + table);
+        }
         for (String table : P4_TABLES) {
             jdbc.update("DELETE FROM " + table);
         }
@@ -195,10 +230,11 @@ public class DemoResetRunner {
         for (String table : P2_TABLES) {
             jdbc.update("DELETE FROM " + table);
         }
-        // P4 应用与凭证随复位重建；保留 V1 网关底座表结构。
-        jdbc.update("DELETE FROM ops.app_credential WHERE app_id LIKE 'APP%'");
-        jdbc.update("DELETE FROM ops.gw_app_member WHERE app_id LIKE 'APP%'");
-        jdbc.update("DELETE FROM ops.gw_app WHERE app_id LIKE 'APP%'");
+        // P4/P5 应用与凭证随复位重建；保留 V1 网关底座表结构。
+        jdbc.update("DELETE FROM ops.user_token WHERE app_id LIKE 'APP%' OR app_id LIKE 'GWAPP%'");
+        jdbc.update("DELETE FROM ops.app_credential WHERE app_id LIKE 'APP%' OR app_id LIKE 'GWAPP%'");
+        jdbc.update("DELETE FROM ops.gw_app_member WHERE app_id LIKE 'APP%' OR app_id LIKE 'GWAPP%'");
+        jdbc.update("DELETE FROM ops.gw_app WHERE app_id LIKE 'APP%' OR app_id LIKE 'GWAPP%'");
         jdbc.update("""
                 DELETE FROM ops.sys_sequence
                 WHERE seq_key IN (
@@ -206,12 +242,16 @@ public class DemoResetRunner {
                     'flow','sla','catalog','channel','survey','respondent','trigger','followup',
                     'log_clean','log_mask','log_failure','log_quarantine','log_mon','log_alert','log_dash',
                     'log_cluster_rule','log_cluster_run','log_access','log_event','log_store_fail','log_storage_job',
-                    'llm_grant','llm_rate','gw_app','app_cred','kb','kb_doc','kb_chunk','agent_run'
+                    'llm_grant','llm_rate','gw_app','app_cred','kb','kb_doc','kb_chunk','agent_run',
+                    'vis_source','rpt_source','vis_asset','vis_template','vis_screen','vis_cockpit','vis_grant',
+                    'rpt_folder','rpt_dataset','file_table','gw_request','gw_grant','test_conn'
                 )
                 """);
         seeder.ensureP2Seed(resetEpoch);
         seeder.ensureP3Seed(resetEpoch);
         seeder.ensureP4Seed(resetEpoch);
+        seeder.ensureP5Seed(resetEpoch);
+        p5Sidecar.reset(resetEpoch);
     }
 
     /** 4 平移时间：将本轮 T0 设为当前时刻（骨架不改写历史时间字段）。 */

@@ -18,9 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import org.springframework.beans.factory.DisposableBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 演示复位编排入口：控制台登录、触发复位、查询进度；七步执行见 {@link DemoResetRunner}（FN-041）。
  */
 @Service
-public class DemoResetService implements DisposableBean {
+public class DemoResetService {
     private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
     private static final String ADMIN = "admin01";
 
@@ -38,11 +35,6 @@ public class DemoResetService implements DisposableBean {
     private final PasswordEncoder passwords;
     private final SessionService sessions;
     private final DemoResetRunner runner;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "demo-reset");
-        t.setDaemon(true);
-        return t;
-    });
 
     public DemoResetService(
             JdbcTemplate jdbc,
@@ -154,7 +146,9 @@ public class DemoResetService implements DisposableBean {
 
         final int epochToRun = newEpoch;
         final String jobId = resetJobId;
-        executor.execute(() -> runner.run(jobId, epochToRun));
+        // 与 mock 一致：复位在请求内跑完再返回，避免调用方在暂停窗口内登录后读 /auth/me 失败。
+        // 进度查询仍可在复位完成后读取 SUCCESS/FAILED 终态。
+        runner.run(jobId, epochToRun);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("reset_job_id", resetJobId);
@@ -231,10 +225,5 @@ public class DemoResetService implements DisposableBean {
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
         }
-    }
-
-    @Override
-    public void destroy() {
-        executor.shutdownNow();
     }
 }

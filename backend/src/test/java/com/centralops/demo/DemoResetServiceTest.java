@@ -21,7 +21,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -30,15 +29,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class DemoResetServiceTest {
     private DemoResetService service;
 
-    @AfterEach
-    void tearDown() throws Exception {
-        if (service != null) {
-            service.destroy();
-        }
-    }
-
     @Test
-    void triggerBumpsEpochAndReturnsCred() throws Exception {
+    void triggerBumpsEpochAndReturnsCred() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         PasswordEncoder passwords = mock(PasswordEncoder.class);
         SessionService sessions = mock(SessionService.class);
@@ -58,7 +50,6 @@ class DemoResetServiceTest {
         assertEquals(32, out.get("task_cred").toString().length());
 
         String job = out.get("reset_job_id").toString();
-        Thread.sleep(80);
         verify(runner).run(eq(job), eq(2));
     }
 

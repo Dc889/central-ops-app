@@ -16,6 +16,11 @@ spring:
     property-naming-strategy: SNAKE_CASE
     serialization:
       write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      resolve-lazily: true
+      max-file-size: 80MB
+      max-request-size: 80MB
 
 centralops:
   demo-password: ${VERIFY_PASSWORD:${MOCK_PASSWORD:Mock@2026demo}}
@@ -29,3 +34,6 @@ centralops:
     app-secret: ${VERIFY_GATEWAY_APP_SECRET:${GATEWAY_APP_SECRET:mock-gateway-secret}}
     # 默认同进程 SecureRandom 生成；独立网关进程时与 GATEWAY_INTERNAL_TOKEN 对齐。
     internal-token: ${GATEWAY_INTERNAL_TOKEN:}
+  p5:
+    port: ${P5_SIDECAR_PORT:18082}
+    internal-token: ${P5_INTERNAL_TOKEN:}

@@ -71,6 +71,20 @@ class AccessGuardTest {
         assertEquals(ErrorCode.FORBIDDEN, ex.code());
     }
 
+    @Test
+    void p5GatesMatchMockRoles() {
+        assertDoesNotThrow(() -> guard.requireVisRead(user("R5")));
+        assertThrows(ApiException.class, () -> guard.requireVisWrite(user("R5")));
+        assertDoesNotThrow(() -> guard.requireVisWrite(user("R1")));
+        assertThrows(ApiException.class, () -> guard.requireRptWrite(user("R1"), "/api/v1/rpt/datasets"));
+        assertDoesNotThrow(() -> guard.requireRptWrite(user("R6"), "/api/v1/rpt/datasets"));
+        assertDoesNotThrow(() -> guard.requirePlay(user("R7")));
+        assertThrows(ApiException.class, () -> guard.requirePlay(user("R8")));
+        assertDoesNotThrow(() -> guard.requireGwRead(user("R4")));
+        assertThrows(ApiException.class, () -> guard.requireGwWrite(user("R4"), "/api/v1/gw/apis/level", "PUT"));
+        assertDoesNotThrow(() -> guard.requireGwWrite(user("R1"), "/api/v1/gw/apis/level", "PUT"));
+    }
+
     private static UserPrincipal user(String role) {
         return new UserPrincipal("s", "u", "p", "n", List.of(role), false, 0, 1);
     }
