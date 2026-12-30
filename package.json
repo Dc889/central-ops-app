@@ -11,6 +11,7 @@
     "check:all": "node scripts/checks/run-all.mjs",
     "verify:p1": "node scripts/verify/verify-p1.mjs",
     "verify:p1:full": "node scripts/verify/verify-p1-full.mjs",
-    "verify:p2": "node scripts/verify/verify-p2.mjs"
+    "verify:p2": "node scripts/verify/verify-p2.mjs",
+    "verify:p4": "node scripts/verify/verify-p4.mjs"
   }
 }
