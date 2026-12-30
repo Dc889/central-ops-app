@@ -19,7 +19,7 @@ async function control(ctx, path, body) {
 function hostSlot(event) {
   const p = event?.params || {};
   return {
-    host_id: p.host || p.ci_id || p.host_id || 'HOST000001',
+    host_id: p.host || p.ci_id || p.host_id || 'HOST000004',
     card_no: Number(p.slot ?? p.slot_no ?? p.card_no ?? 2),
   };
 }
