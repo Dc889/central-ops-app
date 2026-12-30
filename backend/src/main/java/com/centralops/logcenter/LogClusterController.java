@@ -34,6 +34,14 @@ public class LogClusterController {
         UserPrincipal u = write(request); return ApiResponse.success(service.run(id, body==null?Map.of():body, u), request);
     }
 
+    @GetMapping("/api/v1/log/cluster-runs")
+    public ApiResponse<Map<String, Object>> listRuns(@RequestParam(required=false) Integer page,
+                                                     @RequestParam(name="page_size", required=false) Integer pageSize,
+                                                     @RequestParam(required=false) Boolean saved,
+                                                     HttpServletRequest request) {
+        read(request); return ApiResponse.success(service.listRuns(page, pageSize, saved), request);
+    }
+
     @GetMapping("/api/v1/log/cluster-runs/{id}")
     public ApiResponse<Map<String, Object>> getRun(@PathVariable String id, HttpServletRequest request) {
         read(request); return ApiResponse.success(service.getRun(id), request);

@@ -65,6 +65,15 @@ public class AgentController {
         return ApiResponse.success(service.run(key, ver, body, u), request);
     }
 
+    @GetMapping("/api/v1/agent-runs")
+    public ApiResponse<Map<String, Object>> listRuns(@RequestParam(required=false) Integer page,
+                                                     @RequestParam(name="page_size", required=false) Integer pageSize,
+                                                     @RequestParam(name="alert_id", required=false) String alertId,
+                                                     HttpServletRequest request) {
+        RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireAgentRead(u);
+        return ApiResponse.success(service.listRuns(page, pageSize, alertId, u), request);
+    }
+
     @GetMapping("/api/v1/agent-runs/{id}")
     public ApiResponse<Map<String, Object>> getRun(@PathVariable String id, HttpServletRequest request) {
         RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireAgentRead(u);

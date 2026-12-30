@@ -165,6 +165,63 @@ public class LlmService {
         return appOut(id);
     }
 
+    public Map<String, Object> listApps(Integer page, Integer pageSize, UserPrincipal user) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        boolean memberOnly = user.hasAnyRole("R4") && !user.hasAnyRole("R1", "R6");
+        String where = " WHERE a.deleted=false ";
+        List<Object> args = new ArrayList<>();
+        if (memberOnly) {
+            where += " AND EXISTS (SELECT 1 FROM ops.gw_app_member m WHERE m.app_id=a.app_id AND m.deleted=false AND m.user_id=?) ";
+            args.add(user.userId());
+        }
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.gw_app a" + where, Integer.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args); pageArgs.add(size); pageArgs.add((p-1)*size);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT a.app_id, a.app_name, a.space_id, a.owner_user_id, a.biz_id, a.status, a.row_version, a.updated_at FROM ops.gw_app a"
+                        + where + " ORDER BY a.app_id LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    String id = rs.getString(1);
+                    List<String> members = jdbc.query("SELECT user_id FROM ops.gw_app_member WHERE app_id=? AND deleted=false ORDER BY user_id",
+                            (r2,j)->r2.getString(1), id);
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("app_id", id);
+                    m.put("app_name", rs.getString(2));
+                    m.put("space_id", rs.getString(3));
+                    m.put("owner_user_id", rs.getString(4));
+                    m.put("biz_id", rs.getString(5));
+                    m.put("member_ids", members);
+                    String st = rs.getString(6);
+                    m.put("status", "ACTIVE".equals(st) ? "ENABLED" : st);
+                    m.put("row_version", rs.getInt(7));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(8)));
+                    return m;
+                }, pageArgs.toArray());
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
+    public Map<String, Object> listRatePolicies(Integer page, Integer pageSize) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.llm_rate_policy WHERE deleted=false", Integer.class);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT policy_id, policy_name, app_id, dimension, limit_value, quota, action, status, row_version, updated_at FROM ops.llm_rate_policy WHERE deleted=false ORDER BY policy_id LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("policy_id", rs.getString(1));
+                    m.put("policy_name", rs.getString(2));
+                    m.put("app_id", rs.getString(3));
+                    m.put("dimension", rs.getString(4));
+                    m.put("limit_value", rs.getBigDecimal(5) == null ? null : rs.getBigDecimal(5).stripTrailingZeros());
+                    m.put("quota", json.map(rs.getObject(6)));
+                    if (m.get("quota") != null && ((Map<?,?>)m.get("quota")).isEmpty()) m.put("quota", null);
+                    m.put("action", rs.getString(7));
+                    m.put("status", rs.getString(8));
+                    m.put("row_version", rs.getInt(9));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(10)));
+                    return m;
+                }, size, (p-1)*size);
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
     public Map<String, Object> listCredentials(String appId) {
         requireApp(appId);
         List<Map<String, Object>> items = jdbc.query(

@@ -24,9 +24,24 @@ public class LogStorageController {
         read(request); return ApiResponse.success(service.overview(), request);
     }
 
+    @GetMapping("/api/v1/log/clusters")
+    public ApiResponse<Map<String, Object>> clusters(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        read(request); return ApiResponse.success(service.listClusters(page, pageSize), request);
+    }
+
+    @GetMapping("/api/v1/log/routes")
+    public ApiResponse<Map<String, Object>> routes(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        read(request); return ApiResponse.success(service.listRoutes(page, pageSize), request);
+    }
+
+    @GetMapping("/api/v1/log/storage-jobs")
+    public ApiResponse<Map<String, Object>> storageJobs(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
+        read(request); return ApiResponse.success(service.listStorageJobs(page, pageSize), request);
+    }
+
     @GetMapping("/api/v1/log/tier-rules")
     public ApiResponse<Map<String, Object>> tiers(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
-        read(request); return ApiResponse.success(service.listTier(page, pageSize), request);
+        read(request); return ApiResponse.success(service.listTiers(page, pageSize), request);
     }
 
     @GetMapping("/api/v1/log/archive-rules")

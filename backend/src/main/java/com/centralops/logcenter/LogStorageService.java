@@ -22,7 +22,65 @@ public class LogStorageService {
                 Map.of("tier","ARCHIVE","count",0,"size_bytes",0)));
     }
 
-    public Map<String, Object> listTier(Integer page, Integer pageSize) {
+    public Map<String, Object> listClusters(Integer page, Integer pageSize) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.log_cluster WHERE deleted=false", Integer.class);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT cluster_id, cluster_name, endpoint, is_default, status, scope, row_version, updated_at FROM ops.log_cluster WHERE deleted=false ORDER BY cluster_id LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("cluster_id", rs.getString(1));
+                    m.put("cluster_name", rs.getString(2));
+                    m.put("endpoint", rs.getString(3));
+                    m.put("is_default", rs.getBoolean(4));
+                    m.put("status", rs.getString(5));
+                    m.put("scope", rs.getString(6));
+                    m.put("row_version", rs.getInt(7));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(8)));
+                    return m;
+                }, size, (p-1)*size);
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
+    public Map<String, Object> listRoutes(Integer page, Integer pageSize) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.log_route WHERE deleted=false", Integer.class);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT route_id, route_name, log_type, cluster_id, status, row_version, updated_at FROM ops.log_route WHERE deleted=false ORDER BY route_id LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("route_id", rs.getString(1));
+                    m.put("route_name", rs.getString(2));
+                    m.put("log_type", rs.getString(3));
+                    m.put("cluster_id", rs.getString(4));
+                    m.put("status", rs.getString(5));
+                    m.put("row_version", rs.getInt(6));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(7)));
+                    return m;
+                }, size, (p-1)*size);
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
+    public Map<String, Object> listStorageJobs(Integer page, Integer pageSize) {
+        int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.log_storage_job WHERE deleted=false", Integer.class);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT job_id, job_type, processed, duration_ms, result, created_at, updated_at FROM ops.log_storage_job WHERE deleted=false ORDER BY created_at DESC, job_id DESC LIMIT ? OFFSET ?",
+                (rs,i)->{
+                    Map<String,Object> m=new LinkedHashMap<>();
+                    m.put("job_id", rs.getString(1));
+                    m.put("job_type", rs.getString(2));
+                    m.put("processed", rs.getObject(3));
+                    m.put("duration_ms", rs.getObject(4));
+                    m.put("result", rs.getString(5));
+                    m.put("created_at", DateTimes.formatApi(rs.getObject(6)));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(7)));
+                    return m;
+                }, size, (p-1)*size);
+        return PageSupport.pageData(items, total==null?0:total, p, size);
+    }
+
+    public Map<String, Object> listTiers(Integer page, Integer pageSize) {
         int p = PageSupport.page(page); int size = PageSupport.pageSize(pageSize);
         Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM ops.log_tier_rule WHERE deleted=false", Integer.class);
         List<Map<String, Object>> items = jdbc.query("SELECT tier_no, rule_name, hot_days, warm_days, cold_days, status, row_version, updated_at FROM ops.log_tier_rule WHERE deleted=false ORDER BY tier_no LIMIT ? OFFSET ?",
