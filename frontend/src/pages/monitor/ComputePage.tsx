@@ -241,7 +241,7 @@ function TaskModal({ task, plugins, hosts, onClose, onSaved }: { task: Task | nu
       onSaved();
     } catch (e) { message.error(describeError(e)); } finally { setSaving(false); }
   };
-  return <Modal open title={task ? "编辑采集任务" : "新建采集任务"} okText="保存" cancelText="取消" confirmLoading={saving} onOk={submit} onCancel={onClose} destroyOnClose width={640}>
+  return <Modal open title={task ? "编辑采集任务" : "新建采集任务"} okText="保存" cancelText="取消" confirmLoading={saving} onOk={submit} onCancel={onClose} destroyOnHidden width={640}>
     <Form form={form} layout="vertical" preserve={false}>
       <Form.Item name="task_name" label="任务名称" rules={[{ required: true, message: "请输入任务名称" }]}><Input maxLength={64} /></Form.Item>
       <Form.Item name="plugin" label="采集插件" rules={[{ required: true, message: "请选择已部署的采集插件" }]} tooltip="只能选用已部署的插件版本，保存时锁定具体版本">

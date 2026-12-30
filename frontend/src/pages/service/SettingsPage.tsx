@@ -149,7 +149,7 @@ function SlaModal({ state, flows, onClose, onSaved }: { state: { row: Sla | null
   };
 
   return (
-    <Modal open={!!state} title={row ? "编辑 SLA" : "新建 SLA"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存 SLA" destroyOnClose width={680}>
+    <Modal open={!!state} title={row ? "编辑 SLA" : "新建 SLA"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存 SLA" destroyOnHidden width={680}>
       <Form form={form} layout="vertical">
         <div className="svc-grid">
           <Form.Item name="sla_name" label="SLA 名称" rules={[{ required: true, message: "请填写 SLA 名称" }]}><Input maxLength={50} /></Form.Item>
@@ -337,7 +337,7 @@ function ChannelModal({ state, flows, onClose, onSaved }: { state: { row: Channe
   };
 
   return (
-    <Modal open={!!state} title={row ? "编辑渠道" : "新建渠道"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存渠道" destroyOnClose width={720}>
+    <Modal open={!!state} title={row ? "编辑渠道" : "新建渠道"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存渠道" destroyOnHidden width={720}>
       <Form form={form} layout="vertical">
         <div className="svc-grid">
           <Form.Item name="channel_name" label="渠道名称" rules={[{ required: true, message: "请填写渠道名称" }]}><Input maxLength={50} /></Form.Item>

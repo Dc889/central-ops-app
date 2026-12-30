@@ -162,7 +162,7 @@ function DashboardTab() {
         { key: "plain", label: "明文授权", children: detail.plain ? "已授权，10 分钟内有效" : "未授权" },
       ]} />}
     </Drawer>
-    <Modal title="查看明文" open={!!plainFor} onCancel={() => setPlainFor(null)} onOk={() => void submitPlain()} okText="提交查看" destroyOnClose>
+    <Modal title="查看明文" open={!!plainFor} onCancel={() => setPlainFor(null)} onOk={() => void submitPlain()} okText="提交查看" destroyOnHidden>
       <Form layout="vertical">
         <Form.Item label="查看理由" required validateStatus={reason && (reason.trim().length < 5 || reason.trim().length > 200) ? "error" : undefined}
           help={reason && (reason.trim().length < 5 || reason.trim().length > 200) ? "查看理由须为 5–200 字" : undefined}>
@@ -258,7 +258,7 @@ function ClustersTab() {
           { title: "操作", key: "op", render: (_, g) => canWrite && g.label === "疑似异常" ? <Button type="link" className="p4-link" onClick={() => void toMonitor(g)}>设为监控规则</Button> : null },
         ]} />
     </div>}
-    <Modal title="新建聚类规则" open={creating} onCancel={() => setCreating(false)} onOk={() => void create()} okText="保存规则" destroyOnClose>
+    <Modal title="新建聚类规则" open={creating} onCancel={() => setCreating(false)} onOk={() => void create()} okText="保存规则" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ log_type: "BASTION", algorithm: "DRAIN", similarity: 0.8 }}>
         <Form.Item name="rule_name" label="规则名称" rules={[{ required: true, message: "规则名称必填" }]}><Input /></Form.Item>
         <Form.Item name="log_type" label="日志类型"><Select options={options(LOG_TYPE)} /></Form.Item>

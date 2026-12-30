@@ -153,7 +153,7 @@ function SourceEditor({ kind, row, onClose, onSaved }: { kind: Kind; row: Row; o
   const jdbcFields = Form.useWatch([], form) || {};
   const jdbc = driver ? driver.prefix + (jdbcFields.host || "") + ":" + (jdbcFields.port || "") + "/" + (jdbcFields.db_name || "") : "";
 
-  return <Drawer open title={editing ? "编辑数据源" : "新建数据源"} width={640} onClose={onClose} destroyOnClose
+  return <Drawer open title={editing ? "编辑数据源" : "新建数据源"} width={640} onClose={onClose} destroyOnHidden
     extra={<Space><Button onClick={onClose}>取消</Button><Button loading={busy} onClick={() => void testConn()}>测试连接</Button><Button type="primary" loading={busy} onClick={() => void save()}>保存数据源</Button></Space>}>
     <Form form={form} layout="vertical" initialValues={initial} onValuesChange={() => setTest(null)}>
       <Form.Item label="数据源类型" required>
@@ -260,7 +260,7 @@ function SourcePreview({ kind, source, onClose }: { kind: Kind; source: Row; onC
     })();
     return () => { live = false; };
   }, [kind, source]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <Drawer open title={"数据预览：" + (source.name || source.conn_name)} width={800} onClose={onClose} destroyOnClose
+  return <Drawer open title={"数据预览：" + (source.name || source.conn_name)} width={800} onClose={onClose} destroyOnHidden
     extra={kind === "vis" && <Space>
       <Button onClick={() => void run(async () => { const r: Row = await api.post("/vis/query/preview", { source_id: source.source_id, query, params: {} }); setData(r); setError(""); })}>查询数据</Button>
       <Button onClick={() => void run(() => download("POST", "/vis/query/export", (source.name || "数据源") + ".csv", { source_id: source.source_id, query, params: {} }))}>导出预览结果</Button>

@@ -181,7 +181,7 @@ function TicketDrawer({ ticketNo, onClose, onChanged }: { ticketNo: string | nul
 
   return (
     <>
-    <Drawer open={!!ticketNo} width={880} onClose={onClose} title={t ? t.ticket_no + " " + t.title : "工单详情"} destroyOnClose>
+    <Drawer open={!!ticketNo} width={880} onClose={onClose} title={t ? t.ticket_no + " " + t.title : "工单详情"} destroyOnHidden>
       {error ? <Alert type="error" showIcon message={error} /> : null}
       {d && t ? (
         <>
@@ -249,7 +249,7 @@ function TicketDrawer({ ticketNo, onClose, onChanged }: { ticketNo: string | nul
 
     </Drawer>
       <Modal open={dialog !== null} title={dialog === "return" ? "退回工单" : dialog === "transfer" ? "改派工单" : dialog === "suspend" ? "挂起工单" : dialog === "terminate" ? "终止工单" : "审批通过"}
-        onCancel={() => setDialog(null)} onOk={submitDialog} confirmLoading={busy} okText="提交" destroyOnClose>
+        onCancel={() => setDialog(null)} onOk={submitDialog} confirmLoading={busy} okText="提交" destroyOnHidden>
         <Form form={form} layout="vertical">
           {dialog === "transfer" ? (
             <Form.Item name="target_user_id" label="目标处理人" rules={[{ required: true, message: "请选择目标处理人" }]}>
@@ -334,7 +334,7 @@ function CreateTicketModal({ open, onClose, onCreated }: { open: boolean; onClos
   });
 
   return (
-    <Modal open={open} title="新建工单" onCancel={onClose} onOk={submit} confirmLoading={busy} okText="提交工单" destroyOnClose width={640}>
+    <Modal open={open} title="新建工单" onCancel={onClose} onOk={submit} confirmLoading={busy} okText="提交工单" destroyOnHidden width={640}>
       <Form form={form} layout="vertical">
         <Form.Item name="ticket_type" label="工单类型" rules={[{ required: true }]}>
           <Radio.Group options={[{ value: "ENTRY", label: "入场" }, { value: "REQUEST", label: "请求" }]} onChange={() => form.setFieldsValue({ catalog_id: undefined, flow_id: undefined })} />
@@ -515,7 +515,7 @@ function CatalogModal({ state, categories, onClose, onSaved }: { state: { node: 
   };
 
   return (
-    <Modal open={!!state} title={editing ? "编辑目录" : "新建目录"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存目录" destroyOnClose width={640}>
+    <Modal open={!!state} title={editing ? "编辑目录" : "新建目录"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存目录" destroyOnHidden width={640}>
       <Form form={form} layout="vertical">
         <div className="svc-grid">
           <Form.Item name="name" label="目录名称" rules={[{ required: true, message: "请填写目录名称" }]}><Input maxLength={50} /></Form.Item>
@@ -658,7 +658,7 @@ function FlowTab({ canAdmin }: { canAdmin: boolean }) {
           </>
         ) : null}
       </Drawer>
-      <Modal open={creating} title="新建流程" onCancel={() => setCreating(false)} onOk={create} okText="保存草稿" destroyOnClose>
+      <Modal open={creating} title="新建流程" onCancel={() => setCreating(false)} onOk={create} okText="保存草稿" destroyOnHidden>
         <Form form={form} layout="vertical">
           <Form.Item name="flow_name" label="流程名称" rules={[{ required: true, message: "请填写流程名称" }, { min: 2, max: 50, message: "流程名称须为 2–50 字" }]}><Input /></Form.Item>
           <Form.Item name="flow_type" label="流程类型" rules={[{ required: true }]}><Radio.Group options={options(FLOW_TYPE)} /></Form.Item>

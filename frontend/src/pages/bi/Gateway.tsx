@@ -164,7 +164,7 @@ export default function Gateway() {
       </Actions> },
     ]} />}
 
-    <Modal open={!!modal} destroyOnClose onCancel={() => setModal(null)} onOk={() => void submit()} confirmLoading={busy} cancelText="取消"
+    <Modal open={!!modal} destroyOnHidden onCancel={() => setModal(null)} onOk={() => void submit()} confirmLoading={busy} cancelText="取消"
       title={modal?.kind === "level" ? "调整权限等级" : modal?.kind === "app" ? "登记应用" : modal?.kind === "policy" ? "访问控制 - " + modal.app.app_name : "撤销授权"}
       okText={modal?.kind === "revoke" ? "撤销授权" : "保存"} okButtonProps={{ danger: modal?.kind === "revoke" }}>
       <Form form={form} layout="vertical" preserve={false} key={modal ? modal.kind + (modal.app?.app_id || modal.grant?.grant_id || "") : "closed"} initialValues={{ ...initialValues, ...(modal?.kind === "policy" ? { ip_allowlist: initialValues.ip_allowlist.join("\n") } : {}) }}>

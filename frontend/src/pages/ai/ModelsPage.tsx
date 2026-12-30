@@ -92,7 +92,7 @@ function AccessTab() {
           <Button type="link" className="p4-link" onClick={() => void toggle(r)}>{r.status === "DISABLED" ? "启用模型" : "停用模型"}</Button>
         </Space> : null },
       ]} />
-    <Modal title="接入模型" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存模型" destroyOnClose>
+    <Modal title="接入模型" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存模型" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ deploy_mode: "PRIVATE", model_type: "CHAT", adapter: "OPENAI_COMPAT", max_data_level: "INTERNAL", meter_mode: "EXACT" }}>
         <Form.Item name="model_id" label="模型 ID" rules={[{ required: true, message: "模型 ID 必填" }, { pattern: /^[A-Za-z0-9._-]+$/, message: "只能包含字母、数字及 - _ ." }]}><Input /></Form.Item>
         <Form.Item name="model_name" label="模型名称" rules={[{ required: true, message: "模型名称必填" }]}><Input /></Form.Item>
@@ -104,7 +104,7 @@ function AccessTab() {
         <Form.Item name="meter_mode" label="精确计量能力"><Radio.Group options={[{ value: "EXACT", label: "EXACT" }, { value: "NONE", label: "NONE" }]} /></Form.Item>
       </Form>
     </Modal>
-    <Modal title={trial ? "试调用 " + trial.model_name : ""} open={!!trial} onCancel={() => setTrial(null)} onOk={() => void runTrial()} okText="发起试调用" destroyOnClose>
+    <Modal title={trial ? "试调用 " + trial.model_name : ""} open={!!trial} onCancel={() => setTrial(null)} onOk={() => void runTrial()} okText="发起试调用" destroyOnHidden>
       <Form form={tform} layout="vertical" initialValues={{ app_id: "APP000001", input: "请概述高危命令处置要求", declared_safe: true }}>
         <Form.Item name="app_id" label="调用应用" rules={[{ required: true, message: "调用应用必填" }]}><Select options={apps.map((a) => ({ value: a.app_id, label: a.app_name }))} /></Form.Item>
         <Form.Item name="input" label="输入内容" rules={[{ required: true, message: "输入内容必填" }]}><Input.TextArea rows={3} /></Form.Item>
@@ -204,7 +204,7 @@ function GrantsTab() {
         { title: "状态", dataIndex: "status", render: (v: string) => v === "ACTIVE" ? "有效" : "已吊销" }, { title: "签发时间", dataIndex: "created_at", render: fmtTime },
         { title: "操作", key: "op", render: (_: unknown, c: Row) => c.status === "ACTIVE" ? <Button type="link" className="p4-link" onClick={() => void revokeCred(c)}>吊销凭证</Button> : null }]} />
     </>}
-    <Modal title="新建授权" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存授权" destroyOnClose>
+    <Modal title="新建授权" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存授权" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ subject_type: "APP_USER", app_id: "APP000001", user_ids: ["sec01", "ops01"], match_mode: "LIST", model_ids: ["llm-private-chat"], expire_at: "2027-03-29T00:00:00.000+08:00" }}>
         <Form.Item name="subject_type" label="授权对象类型"><Radio.Group options={Object.entries(SUBJECT).map(([value, l]) => ({ value, label: l }))} /></Form.Item>
         <Form.Item name="app_id" label="应用" rules={[{ required: true, message: "应用必填" }]}><Select options={apps.map((a) => ({ value: a.app_id, label: a.app_name }))} /></Form.Item>
@@ -215,7 +215,7 @@ function GrantsTab() {
         <Form.Item name="expire_at" label="有效期至"><Input /></Form.Item>
       </Form>
     </Modal>
-    <Modal title="登记应用" open={appOpen} onCancel={() => setAppOpen(false)} onOk={() => void registerApp()} okText="保存应用" destroyOnClose>
+    <Modal title="登记应用" open={appOpen} onCancel={() => setAppOpen(false)} onOk={() => void registerApp()} okText="保存应用" destroyOnHidden>
       <Form form={aform} layout="vertical" initialValues={{ owner_user_id: "sec01", member_ids: ["ops01"] }}>
         <Form.Item name="app_name" label="应用名称" rules={[{ required: true, message: "应用名称必填" }]}><Input /></Form.Item>
         <Form.Item name="owner_user_id" label="负责人" rules={[{ required: true }]}><Select options={["sec01", "admin01"].map((v) => ({ value: v, label: v }))} /></Form.Item>
@@ -261,7 +261,7 @@ function LimitsTab() {
       { title: "超限措施", dataIndex: "action", render: (v: string) => v === "QUEUE" ? "排队等待" : "直接拒绝" },
       { title: "状态", dataIndex: "status", render: (v: string) => v === "ENABLED" ? "启用" : "停用" },
       { title: "操作", key: "op", render: (_: unknown, r: Row) => canWrite ? <Button type="link" className="p4-link" onClick={() => void toggle(r)}>{r.status === "ENABLED" ? "停用策略" : "启用策略"}</Button> : null }]} />
-    <Modal title="新建限流策略" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存策略" destroyOnClose>
+    <Modal title="新建限流策略" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存策略" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ app_id: "APP000001", dimension: "RPS", limit_value: 2, action: "REJECT" }}>
         <Form.Item name="policy_name" label="策略名称" rules={[{ required: true, message: "策略名称必填" }]}><Input /></Form.Item>
         <Form.Item name="app_id" label="应用"><Select options={apps.map((a) => ({ value: a.app_id, label: a.app_name }))} /></Form.Item>
