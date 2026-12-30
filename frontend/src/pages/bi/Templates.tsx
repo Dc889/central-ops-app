@@ -76,7 +76,7 @@ export default function Templates() {
       </Actions> },
     ]} />
 
-    <Modal open={!!publish} title="使用此模板" okText="生成大屏" cancelText="取消" destroyOnClose confirmLoading={busy} onCancel={() => setPublish(null)}
+    <Modal open={!!publish} title="使用此模板" okText="生成大屏" cancelText="取消" destroyOnHidden confirmLoading={busy} onCancel={() => setPublish(null)}
       onOk={() => void run(async () => {
         if (!screenName.trim()) throw new Error("请输入大屏名称");
         await api.post("/vis/templates/" + publish!.template_id + "/screens", { name: screenName.trim() });
@@ -108,7 +108,7 @@ function Preview({ view, onClose }: { view: Row; onClose: () => void }) {
   const { admin } = useUser();
   const data = useWidgetData(view.doc, !!view.template && admin);
   const screen = useLoad<Row>(() => view.screen_id ? api.get("/vis/screens/" + view.screen_id + "/data") : Promise.resolve({ widgets: {} }), [view.screen_id]);
-  return <Drawer open title={view.title} width="85%" onClose={onClose} destroyOnClose>
+  return <Drawer open title={view.title} width="85%" onClose={onClose} destroyOnHidden>
     {screen.error && <Alert type="error" message={biError(screen.error, "大屏数据暂未接入")} />}
     <div className="p5-preview"><Canvas doc={view.doc} data={view.screen_id ? screen.data?.widgets || {} : data} /></div>
   </Drawer>;
@@ -206,7 +206,7 @@ function TemplateEditor({ initial, onClose, onSaved }: { initial: Row; onClose: 
       onSaved();
     }, "模板已保存");
   }
-  return <Drawer open title={doc.template_id ? "编辑模板" : "新建模板"} width="94%" onClose={onClose} maskClosable={false} destroyOnClose
+  return <Drawer open title={doc.template_id ? "编辑模板" : "新建模板"} width="94%" onClose={onClose} maskClosable={false} destroyOnHidden
     extra={<Space><Button onClick={onClose}>取消</Button><Button type="primary" loading={busy} onMouseDown={e => { (document.activeElement as HTMLElement | null)?.blur(); void e; }} onClick={() => setTimeout(() => void save(), 0)}>保存模板</Button></Space>}>
     <div className="p5-toolbar p5-editor-head">
       <Input aria-label="模板名称" placeholder="模板名称" maxLength={128} value={doc.name} onChange={e => setDoc(d => ({ ...d, name: e.target.value }))} style={{ width: 260 }} />

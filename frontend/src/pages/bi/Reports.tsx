@@ -78,7 +78,7 @@ export default function Reports() {
         ]} />
       </section>
     </div>
-    <Modal open={!!folderEdit} title={folderEdit?.folder_id ? "编辑目录" : "新建目录"} destroyOnClose onCancel={() => setFolderEdit(null)} cancelText="取消" okText="保存目录" confirmLoading={busy}
+    <Modal open={!!folderEdit} title={folderEdit?.folder_id ? "编辑目录" : "新建目录"} destroyOnHidden onCancel={() => setFolderEdit(null)} cancelText="取消" okText="保存目录" confirmLoading={busy}
       onOk={() => void run(async () => {
         const v = await form.validateFields();
         const body = { name: v.name.trim(), parent_id: v.parent_id || null };

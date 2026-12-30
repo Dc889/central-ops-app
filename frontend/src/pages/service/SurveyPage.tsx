@@ -141,7 +141,7 @@ function SurveyModal({ state, onClose, onSaved }: { state: { row: Survey | null 
     } catch (e) { message.error(describeError(e)); } finally { setBusy(false); }
   };
   return (
-    <Modal open={!!state} title={row ? "编辑问卷" : "新建问卷"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存问卷" destroyOnClose>
+    <Modal open={!!state} title={row ? "编辑问卷" : "新建问卷"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存问卷" destroyOnHidden>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="问卷名称" rules={[{ required: true, message: "请填写问卷名称" }]}><Input maxLength={50} /></Form.Item>
         <div className="svc-grid">
@@ -242,7 +242,7 @@ function TriggerModal({ state, onClose, onSaved }: { state: { row: Trigger | nul
     } catch (e) { message.error(describeError(e)); } finally { setBusy(false); }
   };
   return (
-    <Modal open={!!state} title={row ? "编辑规则" : "新建规则"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存规则" destroyOnClose width={640}>
+    <Modal open={!!state} title={row ? "编辑规则" : "新建规则"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存规则" destroyOnHidden width={640}>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="规则名称" rules={[{ required: true, message: "请填写规则名称" }]}><Input maxLength={50} /></Form.Item>
         <div className="svc-grid">
@@ -353,7 +353,7 @@ function RespondentTab({ canAdmin, canFollow }: { canAdmin: boolean; canFollow: 
         { title: "操作", key: "op", render: (_, f) => canFollow && f.status === "PENDING" ? <Button type="link" className="svc-link" onClick={() => { form.resetFields(); setRegister(f); }}>登记回访</Button> : null },
       ]} />
       <RespondentModal state={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />
-      <Modal open={!!register} title={register ? "登记回访 " + register.followup_id : ""} onCancel={() => setRegister(null)} onOk={submitFollow} okText="提交登记" destroyOnClose>
+      <Modal open={!!register} title={register ? "登记回访 " + register.followup_id : ""} onCancel={() => setRegister(null)} onOk={submitFollow} okText="提交登记" destroyOnHidden>
         {register ? <Descriptions size="small" column={1} style={{ marginBottom: 12 }} items={[
           { key: "t", label: "工单", children: dash(register.ticket_no) + " " + dash(register.ticket_title) },
           { key: "r", label: "填写人", children: dash(register.respondent_name) },
@@ -390,7 +390,7 @@ function RespondentModal({ state, onClose, onSaved }: { state: { row: Respondent
     } catch (e) { message.error(describeError(e)); } finally { setBusy(false); }
   };
   return (
-    <Modal open={!!state} title={row ? "编辑方案" : "新建方案"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存方案" destroyOnClose>
+    <Modal open={!!state} title={row ? "编辑方案" : "新建方案"} onCancel={onClose} onOk={save} confirmLoading={busy} okText="保存方案" destroyOnHidden>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="方案名称" rules={[{ required: true, message: "请填写方案名称" }]}><Input maxLength={50} /></Form.Item>
         <Form.Item name="type" label="填写人类型" rules={[{ required: true, message: "请选择填写人类型" }]}><Checkbox.Group options={options(RESPONDENT_TYPE)} /></Form.Item>

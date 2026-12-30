@@ -172,7 +172,7 @@ function CleaningTab() {
       </>}
     </Drawer>
     <Modal title={editing ? "编辑清洗规则" : "新建清洗规则"} width={860} open={editing !== undefined} onCancel={() => setEditing(undefined)}
-      footer={[<Button key="try" onClick={() => void tryParse()}>试解析</Button>, <Button key="cancel" onClick={() => setEditing(undefined)}>取消</Button>, <Button key="ok" type="primary" onClick={() => void save()}>保存规则</Button>]} destroyOnClose>
+      footer={[<Button key="try" onClick={() => void tryParse()}>试解析</Button>, <Button key="cancel" onClick={() => setEditing(undefined)}>取消</Button>, <Button key="ok" type="primary" onClick={() => void save()}>保存规则</Button>]} destroyOnHidden>
       <Form form={form} layout="vertical">
         <div className="p4-split">
           <div>
@@ -265,7 +265,7 @@ function MaskingTab() {
         </Space> : null },
       ]} />
     <Modal title={editing ? "修改脱敏规则" : "新建脱敏规则"} open={editing !== undefined} onCancel={() => setEditing(undefined)}
-      footer={[<Button key="p" onClick={() => void doPreview()}>预览效果</Button>, <Button key="c" onClick={() => setEditing(undefined)}>取消</Button>, <Button key="s" type="primary" onClick={() => void save()}>保存规则</Button>]} destroyOnClose>
+      footer={[<Button key="p" onClick={() => void doPreview()}>预览效果</Button>, <Button key="c" onClick={() => setEditing(undefined)}>取消</Button>, <Button key="s" type="primary" onClick={() => void save()}>保存规则</Button>]} destroyOnHidden>
       <Form form={form} layout="vertical">
         <Form.Item name="mask_name" label="规则名称" rules={[{ required: true, message: "规则名称必填" }]}><Input /></Form.Item>
         <Form.Item name="log_type" label="日志类型" rules={[{ required: true, message: "日志类型必填" }]}><Select mode="multiple" options={options(LOG_TYPE)} /></Form.Item>
@@ -383,7 +383,7 @@ function StorageTab() {
           <Button type="link" className="p4-link" onClick={() => void retry(f, "ignore")}>忽略记录</Button>
         </Space> : null }]} />
     </>}
-    <Modal title="接入集群" open={adding} onCancel={() => setAdding(false)} onOk={() => void addCluster()} okText="保存集群" destroyOnClose>
+    <Modal title="接入集群" open={adding} onCancel={() => setAdding(false)} onOk={() => void addCluster()} okText="保存集群" destroyOnHidden>
       <Form form={form} layout="vertical">
         <Form.Item name="cluster_name" label="集群名称" rules={[{ required: true, message: "集群名称必填" }]}><Input /></Form.Item>
         <Form.Item name="endpoint" label="连接地址" rules={[{ required: true, message: "连接地址必填" }]}><Input placeholder="http://log-store-03:9200" /></Form.Item>
@@ -459,7 +459,7 @@ function LogAlertsTab() {
       {related && <Table<Row> size="small" rowKey="log_id" dataSource={related.rows} pagination={false} columns={[
         { title: "时间", dataIndex: "log_time", render: fmtTime }, { title: "级别", dataIndex: "level" }, { title: "账号", dataIndex: "account" }, { title: "内容", dataIndex: "content", ellipsis: true }]} />}
     </Drawer>
-    <Modal title="新建告警规则" open={creating} onCancel={() => setCreating(false)} onOk={() => void create()} okText="保存规则" destroyOnClose>
+    <Modal title="新建告警规则" open={creating} onCancel={() => setCreating(false)} onOk={() => void create()} okText="保存规则" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ log_type: "BASTION", trigger_mode: "KEYWORD", level: "MAJOR", operator: ">=", threshold: 5, window_sec: 300, group_by: "account" }}>
         <Form.Item name="mon_name" label="规则名称" rules={[{ required: true, message: "规则名称必填" }]}><Input /></Form.Item>
         <Form.Item name="log_type" label="日志类型"><Select options={options(LOG_TYPE)} /></Form.Item>

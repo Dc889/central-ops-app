@@ -130,7 +130,7 @@ export default function AgentsPage() {
       { title: "告警", dataIndex: "alert_id", render: (v: string | null) => v ?? "—" }, { title: "状态", dataIndex: "status", render: (v: string) => v === "SUCCESS" ? "成功" : v },
       { title: "时间", dataIndex: "updated_at", render: fmtTime },
       { title: "操作", key: "op", render: (_: unknown, r: Row) => <Button type="link" className="p4-link" onClick={() => { setFeedback(""); api.get<Row>("/agent-runs/" + r.run_id).then(setRunDetail).catch((e) => message.error(describeError(e))); }}>查看运行</Button> }]} />
-    <Modal title={editing?.agent ? "编辑插件草稿" : "新建插件"} width={760} open={!!editing} onCancel={() => setEditing(null)} onOk={() => void save()} okText="保存草稿" destroyOnClose>
+    <Modal title={editing?.agent ? "编辑插件草稿" : "新建插件"} width={760} open={!!editing} onCancel={() => setEditing(null)} onOk={() => void save()} okText="保存草稿" destroyOnHidden>
       <Form form={form} layout="vertical">
         <div className="p4-split">
           <Form.Item name="plugin_name" label="插件名称" rules={[{ required: true, message: "插件名称必填" }]}><Input disabled={!!editing?.agent} /></Form.Item>
@@ -145,7 +145,7 @@ export default function AgentsPage() {
         <Form.Item name="source_files" label="插件代码与配置" rules={[{ required: true, message: "插件代码与配置必填" }]}><Input.TextArea rows={7} /></Form.Item>
       </Form>
     </Modal>
-    <Modal title={debugFor?.version.status === "DRAFT" ? "调试运行" : "运行插件"} open={!!debugFor} onCancel={() => setDebugFor(null)} onOk={() => void runDebug()} okText="开始运行" destroyOnClose>
+    <Modal title={debugFor?.version.status === "DRAFT" ? "调试运行" : "运行插件"} open={!!debugFor} onCancel={() => setDebugFor(null)} onOk={() => void runDebug()} okText="开始运行" destroyOnHidden>
       <Form layout="vertical">
         <Form.Item label="日志告警"><Select allowClear value={alertId} onChange={setAlertId} options={alerts.map((a) => ({ value: a.alert_id, label: a.alert_id + " " + a.title }))} placeholder="选择日志告警" /></Form.Item>
       </Form>

@@ -101,14 +101,14 @@ export default function KbPage() {
     <Drawer title="文档切片" width={640} open={!!chunks} onClose={() => setChunks(null)}>
       <Table<Row> size="small" rowKey="chunk_id" dataSource={chunks ?? []} pagination={false} columns={[{ title: "序号", dataIndex: "seq", width: 64 }, { title: "内容", dataIndex: "content" }]} />
     </Drawer>
-    <Modal title="新建知识库" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存知识库" destroyOnClose>
+    <Modal title="新建知识库" open={adding} onCancel={() => setAdding(false)} onOk={() => void create()} okText="保存知识库" destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ process_mode: "HEADING", visibility: "SPECIFIED" }}>
         <Form.Item name="kb_name" label="知识库名称" rules={[{ required: true, message: "知识库名称必填" }]}><Input /></Form.Item>
         <Form.Item name="process_mode" label="知识处理方式"><Select options={Object.entries(PROCESS).map(([value, l]) => ({ value, label: l }))} /></Form.Item>
         <Form.Item name="visibility" label="公开范围"><Radio.Group options={Object.entries(VIS).map(([value, l]) => ({ value, label: l }))} /></Form.Item>
       </Form>
     </Modal>
-    <Modal title="上传文档" open={uploading} onCancel={() => setUploading(false)} onOk={() => void upload()} okText="上传文档" destroyOnClose>
+    <Modal title="上传文档" open={uploading} onCancel={() => setUploading(false)} onOk={() => void upload()} okText="上传文档" destroyOnHidden>
       <Form form={uform} layout="vertical">
         <Form.Item name="title" label="标题" rules={[{ required: true, message: "标题必填" }]}><Input /></Form.Item>
         <Form.Item name="text" label="文档内容" rules={[{ required: true, message: "文档内容必填" }]}><Input.TextArea rows={8} /></Form.Item>
