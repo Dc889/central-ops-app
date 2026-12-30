@@ -47,6 +47,18 @@ public class DemoResetRunner {
             "ops.mon_metric",
             "ops.mon_object_model");
 
+    private static final List<String> P3_TABLES = List.of(
+            "ops.survey_followup",
+            "ops.survey_answer",
+            "ops.survey_trigger",
+            "ops.survey_respondent",
+            "ops.survey",
+            "ops.mail_inbox_log",
+            "ops.mail_channel",
+            "ops.svc_catalog",
+            "ops.sla_policy",
+            "ops.flow_def");
+
     private final JdbcTemplate jdbc;
     private final DemoDataSeeder seeder;
 
@@ -144,14 +156,21 @@ public class DemoResetRunner {
             jdbc.update("UPDATE " + table + " SET reset_epoch = ? WHERE deleted = false", resetEpoch);
         }
 
+        for (String table : P3_TABLES) {
+            jdbc.update("DELETE FROM " + table);
+        }
         for (String table : P2_TABLES) {
             jdbc.update("DELETE FROM " + table);
         }
         jdbc.update("""
                 DELETE FROM ops.sys_sequence
-                WHERE seq_key IN ('mon_plugin','mon_task','mon_policy','alert','alert_shield','alert_enrich','ticket')
+                WHERE seq_key IN (
+                    'mon_plugin','mon_task','mon_policy','alert','alert_shield','alert_enrich','ticket',
+                    'flow','sla','catalog','channel','survey','respondent','trigger','followup'
+                )
                 """);
         seeder.ensureP2Seed(resetEpoch);
+        seeder.ensureP3Seed(resetEpoch);
     }
 
     /** 4 平移时间：将本轮 T0 设为当前时刻（骨架不改写历史时间字段）。 */
