@@ -58,6 +58,66 @@ public class AccessGuard {
         requireRoles(user, "R1", "R4", "R5", "R7");
     }
 
+    public void requireMonMetricsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireMonMetricsWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireMonPluginsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4");
+    }
+
+    public void requireMonPluginsWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireMonTasksRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4");
+    }
+
+    public void requireMonTasksWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireMonPoliciesRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4");
+    }
+
+    public void requireMonPoliciesWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireAlertsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R5", "R6");
+    }
+
+    public void requireAlertClaim(UserPrincipal user) {
+        requireRoles(user, "R1", "R4");
+    }
+
+    public void requireAlertAssign(UserPrincipal user) {
+        requireRoles(user, "R1", "R5");
+    }
+
+    public void requireShieldsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4");
+    }
+
+    public void requireShieldsWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireEnrichRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireEnrichWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
     private void deny(UserPrincipal user, String objectType, String objectId, String action, String... roles) {
         HttpServletRequest request = currentRequest();
         if (request == null) {
