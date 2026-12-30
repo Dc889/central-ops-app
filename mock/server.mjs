@@ -212,6 +212,11 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   const q = url.searchParams;
 
+  // 进程探活，匿名可访问，与 backend 的 HealthController 一致。
+  if (req.method === "GET" && p === "/api/v1/health") {
+    return send("OK", { status: "UP" });
+  }
+
   if (req.method === "POST" && p === "/api/v1/auth/login") {
     const body = await readBody(req);
     if (!body || typeof body.username !== "string" || typeof body.password !== "string" || !body.username || !body.password) {

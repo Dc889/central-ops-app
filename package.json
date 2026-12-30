@@ -8,6 +8,7 @@
     "check:encoding": "node scripts/checks/check-encoding.mjs",
     "check:ui-unslop": "node scripts/checks/check-ui-unslop.mjs",
     "check:bastion-level": "node scripts/checks/check-bastion-level.mjs",
-    "check:all": "node scripts/checks/run-all.mjs"
+    "check:all": "node scripts/checks/run-all.mjs",
+    "verify:p1": "node scripts/verify/verify-p1.mjs"
   }
 }
