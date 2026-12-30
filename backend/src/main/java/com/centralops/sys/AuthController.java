@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,9 +19,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AuthController {
     private final AuthService auth;
+    private final SessionService sessions;
+    private final boolean demo;
 
-    public AuthController(AuthService auth) {
+    public AuthController(
+            AuthService auth,
+            SessionService sessions,
+            @Value("${centralops.env:demo}") String env) {
         this.auth = auth;
+        this.sessions = sessions;
+        this.demo = "demo".equalsIgnoreCase(env);
     }
 
     public record LoginBody(@NotBlank String username, @NotBlank String password) {}
@@ -40,7 +48,8 @@ public class AuthController {
 
     @PostMapping("/api/v1/auth/logout")
     public ApiResponse<Map<String, Object>> logout(HttpServletRequest request, HttpServletResponse response) {
-        RequestContext.read(request);
+        // 演示环境写请求须带 X-Request-Id 与当前轮次 X-Reset-Epoch。
+        RequestContext.forWrite(request, demo, sessions.currentResetEpoch());
         return ApiResponse.success(auth.logout(request, response), request);
     }
 

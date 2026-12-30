@@ -28,17 +28,22 @@ public class ApiAdvice {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse<Void>> failure(Exception ex, HttpServletRequest request) {
+        String field = null;
         ErrorCode code = switch (ex) {
             case ApiException business -> business.code();
             case NoResourceFoundException ignored -> ErrorCode.NOT_FOUND;
             case HttpRequestMethodNotSupportedException ignored -> ErrorCode.METHOD_NOT_ALLOWED;
             case HttpMessageNotReadableException ignored -> ErrorCode.BAD_REQUEST;
+            case org.springframework.web.method.annotation.MethodArgumentTypeMismatchException mismatch -> {
+                field = mismatch.getName();
+                yield ErrorCode.VALIDATION_FAILED;
+            }
             case org.springframework.web.bind.ServletRequestBindingException ignored -> ErrorCode.BAD_REQUEST;
             case org.springframework.beans.TypeMismatchException ignored -> ErrorCode.BAD_REQUEST;
             default -> ErrorCode.INTERNAL_ERROR;
         };
         if (code == ErrorCode.INTERNAL_ERROR) LOG.error("Request {} failed", RequestContext.requestId(request), ex);
-        var errors = List.of(new ApiResponse.Detail(code.name(), null, code.name()));
+        var errors = List.of(new ApiResponse.Detail(code.name(), field, code.name()));
         return ResponseEntity.status(code.status()).body(ApiResponse.failure(code, errors, request));
     }
 }
