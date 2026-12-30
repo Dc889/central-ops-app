@@ -7,3 +7,4 @@ ts	phase	decision	why	evidence	result
 2026-12-30T00:45:00.000Z	auth	会话 Cookie OPS_SID 存摘要	IF-02 校验 auth_epoch 与吊销时间	sys_session.session_digest=SHA-256	登出即时失效
 2026-12-30T01:30:00.000Z	p1-c	M11 七步复位骨架与同进程 :8081 简化网关	P1 出口含复位骨架与网关转发	demo_ctl + GatewayProxy	旧 epoch 409、复位中 503
 2026-12-30T01:40:00.000Z	p1-c	/gw 凭证校验转发至 /open/hosts	verify-p1-full P1F-10	GatewayProxy + OpenHostsController	默认 mock-verifier 凭证
+2026-12-30T01:50:00.000Z	p1-c	reset/status 不走进度通配；内部令牌 SecureRandom	审查：业务会话 401、伪造头绕过	AuthInterceptor + GatewayInternalToken	业务会话 403、伪造 1 拒绝

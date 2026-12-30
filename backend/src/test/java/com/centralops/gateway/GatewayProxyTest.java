@@ -1,6 +1,7 @@
 package com.centralops.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class GatewayProxyTest {
+    private static final String INTERNAL = "unit-test-internal-token-9f3a";
+
     private HttpServer upstream;
     private GatewayProxy gateway;
     private int gatewayPort;
@@ -53,8 +56,17 @@ class GatewayProxyTest {
             }
         });
         upstream.createContext("/open/hosts", exchange -> {
-            seenInternal.set(exchange.getRequestHeaders().getFirst(GatewayProxy.INTERNAL_HEADER));
+            seenInternal.set(exchange.getRequestHeaders().getFirst(GatewayInternalToken.HEADER));
             seenAppCode.set(exchange.getRequestHeaders().getFirst("X-App-Code"));
+            String provided = exchange.getRequestHeaders().getFirst(GatewayInternalToken.HEADER);
+            if (!INTERNAL.equals(provided)) {
+                byte[] denied = "{\"code\":\"FORBIDDEN\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(403, denied.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(denied);
+                }
+                return;
+            }
             byte[] body = ("{\"code\":\"OK\",\"message\":\"成功\",\"data\":{\"items\":["
                     + "{\"ci_id\":\"HOST000001\",\"hostname\":\"gpu-a01\",\"device_model\":\"G1\","
                     + "\"biz_id\":\"BIZ-001\",\"run_status\":\"ONLINE\"}]},\"errors\":[],"
@@ -68,7 +80,12 @@ class GatewayProxyTest {
         upstream.start();
         int upstreamPort = upstream.getAddress().getPort();
         gateway = new GatewayProxy(
-                "127.0.0.1", 0, "http://127.0.0.1:" + upstreamPort, "mock-verifier", "mock-gateway-secret");
+                "127.0.0.1",
+                0,
+                "http://127.0.0.1:" + upstreamPort,
+                "mock-verifier",
+                "mock-gateway-secret",
+                INTERNAL);
         gateway.start();
         gatewayPort = gateway.port();
     }
@@ -123,11 +140,12 @@ class GatewayProxyTest {
     }
 
     @Test
-    void gatewayForwardsHostsWithInternalHeader() throws Exception {
+    void gatewayForwardsHostsWithRandomInternalToken() throws Exception {
         HttpResponse<String> res = get("/gw/hosts?ci_id=HOST000001", null, null, "mock-verifier", "mock-gateway-secret");
         assertEquals(200, res.statusCode());
         assertTrue(res.body().contains("HOST000001"));
-        assertEquals(GatewayProxy.INTERNAL_VALUE, seenInternal.get());
+        assertEquals(INTERNAL, seenInternal.get());
+        assertNotEquals("1", seenInternal.get());
         assertEquals(null, seenAppCode.get());
     }
 

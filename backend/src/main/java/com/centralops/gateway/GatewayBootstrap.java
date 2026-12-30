@@ -25,6 +25,7 @@ public class GatewayBootstrap implements ApplicationRunner {
     private final String upstream;
     private final String appCode;
     private final String appSecret;
+    private final GatewayInternalToken internalToken;
     private GatewayProxy proxy;
 
     public GatewayBootstrap(
@@ -32,17 +33,19 @@ public class GatewayBootstrap implements ApplicationRunner {
             @Value("${centralops.gateway.port:8081}") int port,
             @Value("${centralops.gateway.upstream:http://127.0.0.1:18080}") String upstream,
             @Value("${centralops.gateway.app-code:mock-verifier}") String appCode,
-            @Value("${centralops.gateway.app-secret:mock-gateway-secret}") String appSecret) {
+            @Value("${centralops.gateway.app-secret:mock-gateway-secret}") String appSecret,
+            GatewayInternalToken internalToken) {
         this.bindHost = bindHost;
         this.port = port;
         this.upstream = upstream;
         this.appCode = appCode;
         this.appSecret = appSecret;
+        this.internalToken = internalToken;
     }
 
     @Override
     public void run(ApplicationArguments args) throws IOException {
-        proxy = new GatewayProxy(bindHost, port, upstream, appCode, appSecret);
+        proxy = new GatewayProxy(bindHost, port, upstream, appCode, appSecret, internalToken.value());
         proxy.start();
     }
 

@@ -31,9 +31,6 @@ import org.slf4j.LoggerFactory;
  * </ul>
  */
 public final class GatewayProxy implements HttpHandler, AutoCloseable {
-    static final String INTERNAL_HEADER = "X-Centralops-Gateway";
-    static final String INTERNAL_VALUE = "1";
-
     private static final Logger LOG = LoggerFactory.getLogger(GatewayProxy.class);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSXXX");
     private static final Set<String> HOP_BY_HOP = Set.of(
@@ -52,15 +49,23 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
     private final String upstreamBase;
     private final String appCode;
     private final String appSecret;
+    private final String internalToken;
     private final HttpClient client;
     private final HttpServer server;
     private final int port;
 
-    public GatewayProxy(String bindHost, int port, String upstreamBase, String appCode, String appSecret)
+    public GatewayProxy(
+            String bindHost,
+            int port,
+            String upstreamBase,
+            String appCode,
+            String appSecret,
+            String internalToken)
             throws IOException {
         this.upstreamBase = upstreamBase.replaceAll("/+$", "");
         this.appCode = appCode == null ? "" : appCode;
         this.appSecret = appSecret == null ? "" : appSecret;
+        this.internalToken = internalToken == null ? "" : internalToken;
         this.client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -78,6 +83,10 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
 
     public int port() {
         return port;
+    }
+
+    String internalToken() {
+        return internalToken;
     }
 
     @Override
@@ -135,7 +144,6 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
             writeEnvelope(exchange, 200, "OK", "{\"ok\":true}", requestId);
             return;
         }
-        // /gw/hosts → /open/hosts
         proxy(exchange, "/open/hosts", true);
     }
 
@@ -163,10 +171,9 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
                 continue;
             }
             String lower = name.toLowerCase(Locale.ROOT);
-            if (HOP_BY_HOP.contains(lower) || INTERNAL_HEADER.equalsIgnoreCase(name)) {
+            if (HOP_BY_HOP.contains(lower) || GatewayInternalToken.HEADER.equalsIgnoreCase(name)) {
                 continue;
             }
-            // 上游 open 接口只认网关内部头，不透传应用密钥。
             if (gatewayInternal && (lower.equals("x-app-code")
                     || lower.equals("x-app-secret")
                     || lower.equals("x-user-token"))) {
@@ -181,7 +188,7 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
             }
         }
         if (gatewayInternal) {
-            builder.header(INTERNAL_HEADER, INTERNAL_VALUE);
+            builder.header(GatewayInternalToken.HEADER, internalToken);
         }
 
         HttpResponse<byte[]> upstream = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
@@ -234,8 +241,7 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
 
     private static void writeError(HttpExchange exchange, int status, String code, String requestId)
             throws IOException {
-        String json = envelopeJson(code, code, "null", requestId, code);
-        writeRaw(exchange, status, json);
+        writeRaw(exchange, status, envelopeJson(code, code, "null", requestId, code));
     }
 
     private static void writeEnvelope(

@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class OpenHostsController {
     private final JdbcTemplate jdbc;
+    private final GatewayInternalToken internalToken;
 
-    public OpenHostsController(JdbcTemplate jdbc) {
+    public OpenHostsController(JdbcTemplate jdbc, GatewayInternalToken internalToken) {
         this.jdbc = jdbc;
+        this.internalToken = internalToken;
     }
 
     @GetMapping("/open/hosts")
@@ -31,7 +33,7 @@ public class OpenHostsController {
             @RequestParam(value = "biz_id", required = false) String bizId,
             HttpServletRequest request) {
         RequestContext.read(request);
-        if (!GatewayProxy.INTERNAL_VALUE.equals(request.getHeader(GatewayProxy.INTERNAL_HEADER))) {
+        if (!internalToken.matches(request.getHeader(GatewayInternalToken.HEADER))) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
 

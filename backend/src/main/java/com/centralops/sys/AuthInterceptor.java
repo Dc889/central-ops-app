@@ -44,8 +44,9 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         if (demoPath) {
             // 控制台登录与带任务凭据的复位进度在控制器内鉴权。
+            // /demo/reset/status 是控制面状态查询，不得当作 reset_job_id 通配放行。
             if ("/api/v1/demo/login".equals(path)
-                    || path.matches("/api/v1/demo/reset/[^/]+") && "GET".equalsIgnoreCase(request.getMethod())
+                    || (isResetProgressPath(path) && "GET".equalsIgnoreCase(request.getMethod()))
                     || ("/api/v1/demo/reset".equals(path) && "POST".equalsIgnoreCase(request.getMethod())
                             && request.getHeader("X-Reset-Cred") != null)) {
                 return true;
@@ -71,5 +72,13 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || "/api/v1/auth/login".equals(path)
                 || "/api/v1/auth/logout".equals(path)
                 || path.startsWith("/actuator/");
+    }
+
+    /** GET /api/v1/demo/reset/{reset_job_id}，排除字面量 status。 */
+    static boolean isResetProgressPath(String path) {
+        if ("/api/v1/demo/reset/status".equals(path)) {
+            return false;
+        }
+        return path.matches("/api/v1/demo/reset/[^/]+");
     }
 }
