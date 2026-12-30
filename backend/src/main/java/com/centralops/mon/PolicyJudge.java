@@ -5,24 +5,24 @@ import java.util.List;
 import java.util.Map;
 
 /** 单个（策略, 主机, 卡）序列的阈值判定。 */
-final class PolicyJudge {
+public final class PolicyJudge {
     private static final List<String> SEVERITY = List.of("CRITICAL", "MAJOR", "MINOR", "INFO");
 
     private PolicyJudge() {}
 
-    record Rule(String level, String operator, double threshold, int consecutive) {}
+    public record Rule(String level, String operator, double threshold, int consecutive) {}
 
-    record State(Long lastBucket, Map<String, Integer> hitCounts, int recoverCount) {
-        static State empty() {
+    public record State(Long lastBucket, Map<String, Integer> hitCounts, int recoverCount) {
+        public static State empty() {
             return new State(null, Map.of(), 0);
         }
     }
 
     /** fire 为本点应产生原始告警的规则；recovered 表示连续正常点数达到恢复门槛。 */
-    record Verdict(State state, Rule fire, boolean recovered) {}
+    public record Verdict(State state, Rule fire, boolean recovered) {}
 
     /** @return 乱序或同一时间桶的重复点返回 null */
-    static Verdict judge(State state, List<Rule> rules, int recoverConsecutive, long bucket, double value) {
+    public static Verdict judge(State state, List<Rule> rules, int recoverConsecutive, long bucket, double value) {
         if (state.lastBucket() != null && bucket <= state.lastBucket()) {
             return null;
         }

@@ -1,11 +1,13 @@
 package com.centralops.ticket;
 
 import com.centralops.common.ApiException;
+import com.centralops.common.AuditService;
 import com.centralops.common.DateTimes;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.PageSupport;
 import com.centralops.common.SeqSupport;
 import com.centralops.common.UserPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,11 +28,166 @@ public class SurveyService {
     private final JdbcTemplate jdbc;
     private final P3Json json;
     private final SeqSupport seq;
+    private final AuditService audits;
 
-    public SurveyService(JdbcTemplate jdbc, P3Json json, SeqSupport seq) {
+    public SurveyService(JdbcTemplate jdbc, P3Json json, SeqSupport seq, AuditService audits) {
         this.jdbc = jdbc;
         this.json = json;
         this.seq = seq;
+        this.audits = audits;
+    }
+
+    public Map<String, Object> pendingForUser(UserPrincipal user) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                """
+                SELECT a.*, s.name AS survey_name, s.scale, s.dimensions, s.suggest_show, s.suggest_required_low
+                FROM ops.survey_answer a
+                JOIN ops.survey s ON s.survey_id = a.survey_id AND s.deleted = false
+                WHERE a.deleted = false AND a.status = 'PENDING' AND a.respondent_id = ?
+                ORDER BY a.created_at DESC, a.answer_id
+                """,
+                user.userId());
+        List<Map<String, Object>> items = rows.stream().map(this::pendingOut).toList();
+        return PageSupport.pageData(items, items.size(), 1, Math.max(items.size(), 1));
+    }
+
+    @Transactional
+    public Map<String, Object> submitAnswer(
+            String id, Map<String, Object> body, UserPrincipal user, HttpServletRequest request) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                """
+                SELECT a.*, s.scale, s.dimensions, s.suggest_show, s.suggest_required_low, s.name AS survey_name
+                FROM ops.survey_answer a
+                JOIN ops.survey s ON s.survey_id = a.survey_id AND s.deleted = false
+                WHERE a.deleted = false AND (a.answer_id = ? OR (a.survey_id = ? AND a.respondent_id = ? AND a.status = 'PENDING'))
+                ORDER BY CASE WHEN a.answer_id = ? THEN 0 ELSE 1 END, a.created_at
+                LIMIT 1
+                """,
+                id,
+                id,
+                user.userId(),
+                id);
+        if (rows.isEmpty()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        Map<String, Object> answer = rows.getFirst();
+        if (!user.userId().equals(answer.get("respondent_id"))) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+        if (!"PENDING".equals(answer.get("status"))) {
+            throw new ApiException(ErrorCode.STATE_CONFLICT);
+        }
+        Object scoresRaw = body.get("scores");
+        if (!(scoresRaw instanceof Map<?, ?> scoreMap) || scoreMap.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "scores", "须提交三维评分");
+        }
+        List<Map<String, Object>> dims = json.mapList(answer.get("dimensions"));
+        int scale = answer.get("scale") == null ? 5 : ((Number) answer.get("scale")).intValue();
+        Map<String, Object> scores = new LinkedHashMap<>();
+        List<Double> values = new ArrayList<>();
+        for (Map<String, Object> dim : dims) {
+            String dimId = String.valueOf(dim.get("dim_id"));
+            Object raw = scoreMap.get(dimId);
+            if (raw == null) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, dimId, "缺少维度评分");
+            }
+            int score;
+            try {
+                score = raw instanceof Number n ? n.intValue() : Integer.parseInt(String.valueOf(raw));
+            } catch (NumberFormatException ex) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, dimId, "评分须为整数");
+            }
+            if (score < 1 || score > scale) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, dimId, "评分须在 1～" + scale + " 之间");
+            }
+            scores.put(dimId, score);
+            values.add((double) score);
+        }
+        if (scores.size() < 3) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "scores", "须提交三维评分");
+        }
+        String suggestion = body.get("suggestion") == null ? null : String.valueOf(body.get("suggestion")).trim();
+        if (suggestion != null && suggestion.isBlank()) {
+            suggestion = null;
+        }
+        double avg = values.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        double score100 = Math.round(avg / scale * 10000.0) / 100.0;
+        OffsetDateTime now = DateTimes.now();
+        jdbc.update(
+                """
+                UPDATE ops.survey_answer
+                SET scores = ?::jsonb, total_score = ?, suggestion = ?, status = 'SUBMITTED',
+                    submitted_at = ?, updated_at = ?, updated_by = ?, row_version = row_version + 1
+                WHERE answer_id = ? AND status = 'PENDING'
+                """,
+                json.write(scores),
+                score100,
+                suggestion,
+                now,
+                now,
+                user.userId(),
+                answer.get("answer_id"));
+        if (score100 < 60) {
+            Integer follow = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ops.survey_followup WHERE answer_id = ? AND deleted = false",
+                    Integer.class,
+                    answer.get("answer_id"));
+            if (follow == null || follow < 1) {
+                String fuId = seq.nextId("FU", "followup", 6);
+                jdbc.update(
+                        """
+                        INSERT INTO ops.survey_followup (
+                            followup_id, answer_id, status, reset_epoch, created_at, updated_at
+                        ) VALUES (?, ?, 'PENDING', ?, ?, ?)
+                        """,
+                        fuId,
+                        answer.get("answer_id"),
+                        user.resetEpoch(),
+                        now,
+                        now);
+            }
+        }
+        audits.success(
+                user,
+                "SURVEY_ANSWER",
+                String.valueOf(answer.get("answer_id")),
+                "SUBMIT",
+                Map.of("score100", score100),
+                request);
+        Map<String, Object> updated = jdbc.queryForMap(
+                "SELECT * FROM ops.survey_answer WHERE answer_id = ?", answer.get("answer_id"));
+        Map<String, Object> view = new LinkedHashMap<>(updated);
+        view.put("survey_name", answer.get("survey_name"));
+        view.put("scale", answer.get("scale"));
+        view.put("dimensions", answer.get("dimensions"));
+        view.put("suggest_show", answer.get("suggest_show"));
+        view.put("suggest_required_low", answer.get("suggest_required_low"));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("answer", pendingOut(view));
+        out.put("score100", score100);
+        out.put("satisfaction", stats("2020-01-01", "2099-12-31"));
+        return out;
+    }
+
+    private Map<String, Object> pendingOut(Map<String, Object> a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("answer_id", a.get("answer_id"));
+        m.put("survey_id", a.get("survey_id"));
+        m.put("survey_name", a.get("survey_name"));
+        m.put("ticket_no", a.get("ticket_no"));
+        m.put("respondent_id", a.get("respondent_id"));
+        m.put("scores", a.get("scores") == null ? Map.of() : json.map(a.get("scores")));
+        m.put("total_score", a.get("total_score"));
+        m.put("score100", a.get("total_score"));
+        m.put("suggestion", a.get("suggestion"));
+        m.put("status", a.get("status"));
+        m.put("submitted_at", DateTimes.formatApi(a.get("submitted_at")));
+        m.put("scale", a.get("scale"));
+        m.put("dimensions", a.get("dimensions") == null ? List.of() : json.mapList(a.get("dimensions")));
+        m.put("suggest_show", a.get("suggest_show"));
+        m.put("suggest_required_low", a.get("suggest_required_low"));
+        m.put("row_version", a.get("row_version"));
+        return m;
     }
 
     public Map<String, Object> stats(String from, String to) {

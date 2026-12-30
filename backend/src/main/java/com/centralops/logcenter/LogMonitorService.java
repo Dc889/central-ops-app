@@ -1,6 +1,7 @@
 package com.centralops.logcenter;
 
 import com.centralops.common.*;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -12,9 +13,105 @@ public class LogMonitorService {
     private final JsonSupport json;
     private final SeqSupport seq;
     private final LogSearchService search;
+    private final AuditService audits;
 
-    public LogMonitorService(JdbcTemplate jdbc, JsonSupport json, SeqSupport seq, LogSearchService search) {
-        this.jdbc = jdbc; this.json = json; this.seq = seq; this.search = search;
+    public LogMonitorService(
+            JdbcTemplate jdbc, JsonSupport json, SeqSupport seq, LogSearchService search, AuditService audits) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.seq = seq;
+        this.search = search;
+        this.audits = audits;
+    }
+
+    public Map<String, Object> listDashboards(Integer page, Integer pageSize) {
+        int p = PageSupport.page(page);
+        int size = PageSupport.pageSize(pageSize);
+        Integer total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops.log_dashboard WHERE deleted=false", Integer.class);
+        List<Map<String, Object>> items = jdbc.query(
+                "SELECT * FROM ops.log_dashboard WHERE deleted=false ORDER BY dashboard_id LIMIT ? OFFSET ?",
+                (rs, i) -> outDashboard(rs),
+                size,
+                (p - 1) * size);
+        return PageSupport.pageData(items, total == null ? 0 : total, p, size);
+    }
+
+    @Transactional
+    public Map<String, Object> createDashboard(
+            Map<String, Object> body, UserPrincipal user, HttpServletRequest request) {
+        String name = str(body.get("dashboard_name"));
+        if (name.isBlank()) {
+            name = str(body.get("dash_name"));
+        }
+        if (name.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "dashboard_name", "仪表盘名称必填");
+        }
+        name = name.trim();
+        Integer dup = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM ops.log_dashboard
+                WHERE deleted=false AND owner_user_id=? AND dashboard_name=?
+                """,
+                Integer.class,
+                user.userId(),
+                name);
+        if (dup != null && dup > 0) {
+            throw new ApiException(ErrorCode.DUPLICATE_NAME);
+        }
+        Object panelsRaw = body.get("panels");
+        List<?> panels = panelsRaw instanceof List<?> list ? list : List.of();
+        boolean shared = Boolean.TRUE.equals(body.get("shared"))
+                || "ALL".equals(str(body.get("share_scope")))
+                || "GROUP".equals(str(body.get("share_scope")));
+        String shareScope = notBlank(body.get("share_scope")) ? str(body.get("share_scope")) : (shared ? "ALL" : "PRIVATE");
+        String id = seq.nextId("LD", "log_dash", 6);
+        jdbc.update(
+                """
+                INSERT INTO ops.log_dashboard (
+                  dashboard_id, dashboard_name, owner_user_id, shared, panels, share_scope,
+                  created_by, updated_by, reset_epoch, updated_at)
+                VALUES (?,?,?,?,?::jsonb,?,?,?,?,?)
+                """,
+                id,
+                name,
+                user.userId(),
+                shared,
+                json.jsonb(panels),
+                shareScope,
+                user.userId(),
+                user.userId(),
+                user.resetEpoch(),
+                DateTimes.now());
+        audits.success(user, "LOG_DASHBOARD", id, "CREATE", Map.of("dashboard_name", name), request);
+        return requireDashboard(id);
+    }
+
+    private Map<String, Object> requireDashboard(String id) {
+        List<Map<String, Object>> rows = jdbc.query(
+                "SELECT * FROM ops.log_dashboard WHERE dashboard_id=? AND deleted=false",
+                (rs, i) -> outDashboard(rs),
+                id);
+        if (rows.isEmpty()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return rows.getFirst();
+    }
+
+    private Map<String, Object> outDashboard(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("dashboard_id", rs.getString("dashboard_id"));
+        m.put("dashboard_name", rs.getString("dashboard_name"));
+        m.put("dash_name", rs.getString("dashboard_name"));
+        m.put("owner_user_id", rs.getString("owner_user_id"));
+        m.put("owner", rs.getString("owner_user_id"));
+        m.put("shared", rs.getBoolean("shared"));
+        m.put("share_scope", rs.getString("share_scope"));
+        m.put("panels", json.mapList(rs.getObject("panels")));
+        m.put("row_version", rs.getInt("row_version"));
+        m.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
+        m.put("editable", true);
+        return m;
     }
 
     public Map<String, Object> listRules(Integer page, Integer pageSize) {

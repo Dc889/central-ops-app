@@ -54,6 +54,22 @@ public class LogMonitorController {
         readOps(request); return ApiResponse.success(service.alertLogs(id), request);
     }
 
+    @GetMapping("/api/v1/log/dashboards")
+    public ApiResponse<Map<String, Object>> listDashboards(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(name = "page_size", required = false) Integer pageSize,
+            HttpServletRequest request) {
+        readOps(request);
+        return ApiResponse.success(service.listDashboards(page, pageSize), request);
+    }
+
+    @PostMapping("/api/v1/log/dashboards")
+    public ApiResponse<Map<String, Object>> createDashboard(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeOps(request);
+        return ApiResponse.success(service.createDashboard(body, u, request), request);
+    }
+
     @PostMapping("/api/v1/log/dashboards/{id}/query")
     public ApiResponse<Map<String, Object>> dashQuery(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
         writeOps(request); return ApiResponse.success(service.queryDashboard(id, body==null?Map.of():body), request);

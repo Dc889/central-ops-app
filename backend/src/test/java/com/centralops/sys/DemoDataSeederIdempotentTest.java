@@ -31,6 +31,8 @@ class DemoDataSeederIdempotentTest {
         };
         when(jdbc.update(anyString(), any(Object[].class))).thenAnswer(capture);
         when(jdbc.update(anyString())).thenAnswer(capture);
+        when(jdbc.queryForList(anyString())).thenReturn(List.of());
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
 
         DemoP3Seeder p3 = mock(DemoP3Seeder.class);
         DemoP4Seeder p4 = mock(DemoP4Seeder.class);
@@ -40,6 +42,10 @@ class DemoDataSeederIdempotentTest {
         assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_role") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("cmdb_relation") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("P000100") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("P000101") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("WANGLEI") && s.contains("WAIT_ENTRY")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("P000017") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_user") && s.contains("can_handle_entry")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_space") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("SPACE-001") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().noneMatch(s -> s.contains("COUNT(*) FROM ops.sys_role")), "must not short-circuit on existing roles");

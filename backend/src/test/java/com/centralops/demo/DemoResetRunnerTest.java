@@ -33,12 +33,18 @@ class DemoResetRunnerTest {
             return 1;
         });
         when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(12);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(1);
         when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(1);
         when(jdbc.queryForObject(contains("OFFLINE"), eq(Integer.class))).thenReturn(1);
+        when(jdbc.queryForObject(contains("P000101"), eq(Integer.class))).thenReturn(1);
+        when(jdbc.queryForObject(contains("HOST000003"), eq(Integer.class))).thenReturn(1);
+        when(jdbc.queryForObject(contains("cmdb_host WHERE deleted"), eq(Integer.class))).thenReturn(12);
 
         DemoDataSeeder seeder = mock(DemoDataSeeder.class);
         P5Sidecar sidecar = mock(P5Sidecar.class);
         new DemoResetRunner(jdbc, seeder, sidecar).run("RJ001", 2);
+        verify(seeder).ensureIdentitySeed(2);
         verify(seeder).ensureP2Seed(2);
         verify(seeder).ensureP3Seed(2);
         verify(seeder).ensureP4Seed(2);
@@ -52,6 +58,7 @@ class DemoResetRunnerTest {
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.agent_run")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.vis_datasource")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.gw_access_log")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.offboard_record")));
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));
@@ -76,7 +83,8 @@ class DemoResetRunnerTest {
             return 1;
         });
         when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
-        when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(0);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(0);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(0);
 
         new DemoResetRunner(jdbc, mock(DemoDataSeeder.class), mock(P5Sidecar.class)).run("RJ002", 2);
 

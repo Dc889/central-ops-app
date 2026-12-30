@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AuditService {
+    public static final String ATTR_RECORDED = AuditService.class.getName() + ".recorded";
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -56,6 +58,9 @@ public class AuditService {
                 detailJson,
                 operatorId,
                 operatorId);
+        if (request != null) {
+            request.setAttribute(ATTR_RECORDED, Boolean.TRUE);
+        }
     }
 
     public void success(
@@ -66,6 +71,10 @@ public class AuditService {
             Map<String, Object> detail,
             HttpServletRequest request) {
         record(operator, objectType, objectId, action, "SUCCESS", detail, request);
+    }
+
+    public boolean alreadyRecorded(HttpServletRequest request) {
+        return request != null && Boolean.TRUE.equals(request.getAttribute(ATTR_RECORDED));
     }
 
     public void denied(

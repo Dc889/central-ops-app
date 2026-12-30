@@ -63,7 +63,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         seedBizTopology();
         seedConfigurationItems();
         seedRelations();
+        ensureHost000009Maintainer(EPOCH);
         seedPendingPerson();
+        seedStorylineWaitEntry(EPOCH);
         seedSpaces();
         seedDemoControl();
         LOG.info("P1 demo seed data ready");
@@ -71,6 +73,17 @@ public class DemoDataSeeder implements ApplicationRunner {
         ensureP3Seed(EPOCH);
         ensureP4Seed(EPOCH);
         ensureP5Seed(EPOCH);
+    }
+
+    /**
+     * 复位第 3 步联动：按主键补齐故事线账号/人员与 HOST000009 主维护关系，不覆盖已有业务改动。
+     */
+    @Transactional
+    public void ensureIdentitySeed(int epoch) {
+        seedPeopleAndUsers(epoch);
+        seedPendingPerson();
+        seedStorylineWaitEntry(epoch);
+        ensureHost000009Maintainer(epoch);
     }
 
     /** 数据大屏、自助报表与 API 网关演示数据：按主键补齐。 */
@@ -534,18 +547,42 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private void seedPeopleAndUsers() {
-        record PersonSeed(String personId, String name, String empNo, String email, String userId, String role) {}
-        List<PersonSeed> people = List.of(
-                new PersonSeed("P000001", "陈启明", "E000001", "admin01@example.com", "admin01", "R1"),
-                new PersonSeed("P000006", "李明", "E000006", "ops01@example.com", "ops01", "R4"),
-                new PersonSeed("P000007", "赵强", "E000007", "ops02@example.com", "ops02", "R4"),
-                new PersonSeed("P000008", "孙悦", "E000008", "ops03@example.com", "ops03", "R4"),
-                new PersonSeed("P000009", "何静", "E000009", "desk01@example.com", "desk01", "R5"),
-                new PersonSeed("P000010", "高远", "E000010", "sec01@example.com", "sec01", "R6"),
-                new PersonSeed("P000011", "许诺", "E000011", "ops04@example.com", "ops04", "R4"),
-                new PersonSeed("P000014", "访客甲", "E000014", "guest01@example.com", "guest01", "R8"),
-                new PersonSeed("P000015", "停用甲", "E000015", "off01@example.com", "off01", "R7"));
+        seedPeopleAndUsers(EPOCH);
+    }
 
+    private void seedPeopleAndUsers(int epoch) {
+        reconcileOps04PersonConflict(epoch);
+        record PersonSeed(
+                String personId,
+                String name,
+                String empNo,
+                String email,
+                String userId,
+                String role,
+                boolean canHandleEntry) {}
+        // 既有 9 账号保持可登录；另补 10 个故事线基线账号（口令统一 demo-password）。
+        List<PersonSeed> people = List.of(
+                new PersonSeed("P000001", "陈启明", "ADMIN01", "admin01@example.com", "admin01", "R1", false),
+                new PersonSeed("P000002", "林书华", "ADMIN02", "admin02@demo.example", "admin02", "R1", false),
+                new PersonSeed("P000003", "周敏", "AUDIT01", "audit01@demo.example", "audit01", "R2", false),
+                new PersonSeed("P000004", "吴迪", "AUDIT02", "audit02@demo.example", "audit02", "R2", false),
+                new PersonSeed("P000005", "郑浩", "SUPER01", "super01@demo.example", "super01", "R3", false),
+                new PersonSeed("P000006", "李明", "OPS01", "ops01@example.com", "ops01", "R4", false),
+                new PersonSeed("P000007", "赵强", "OPS02", "ops02@example.com", "ops02", "R4", false),
+                new PersonSeed("P000008", "孙悦", "OPS03", "ops03@example.com", "ops03", "R4", false),
+                new PersonSeed("P000009", "何静", "DESK01", "desk01@example.com", "desk01", "R5", false),
+                new PersonSeed("P000010", "高远", "SEC01", "sec01@example.com", "sec01", "R6", false),
+                new PersonSeed("P000011", "刘洋", "APPLY01", "apply01@demo.example", "apply01", "R7", false),
+                new PersonSeed("P000012", "黄蕾", "SPONSOR01", "sponsor01@demo.example", "sponsor01", "R7", true),
+                new PersonSeed("P000013", "马超", "TRAIN01", "train01@demo.example", "train01", "R7", true),
+                new PersonSeed("P000014", "访客甲", "GUEST01", "guest01@example.com", "guest01", "R8", false),
+                new PersonSeed("P000015", "停用甲", "OFF01", "off01@example.com", "off01", "R7", false),
+                new PersonSeed("P000017", "罗青", "OPS04", "ops04@example.com", "ops04", "R4", false),
+                new PersonSeed("P000201", "用户甲", "USER01", "user01@demo.example", "user01", "R7", false),
+                new PersonSeed("P000202", "用户乙", "USER02", "user02@demo.example", "user02", "R7", false),
+                new PersonSeed("P000203", "用户丙", "USER03", "user03@demo.example", "user03", "R7", false));
+
+        String hash = passwords.encode(demoPassword);
         for (PersonSeed person : people) {
             jdbc.update(
                     """
@@ -555,27 +592,36 @@ public class DemoDataSeeder implements ApplicationRunner {
                     ) VALUES (?, ?, ?, ?, 'INTERNAL', 'CO-001', 'FG-001', 'R7', true, 'ONSITE', ?)
                     ON CONFLICT (person_id) DO NOTHING
                     """,
-                    person.personId(), person.name(), person.empNo(), person.email(), EPOCH);
-        }
-
-        String hash = passwords.encode(demoPassword);
-        for (PersonSeed person : people) {
+                    person.personId(),
+                    person.name(),
+                    person.empNo(),
+                    person.email(),
+                    epoch);
             String status = "off01".equals(person.userId()) ? "DISABLED" : "ACTIVE";
             jdbc.update(
                     """
                     INSERT INTO ops.sys_user (
-                        user_id, person_id, username, email, password_hash, status, reset_epoch
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        user_id, person_id, username, email, password_hash, status, can_handle_entry, reset_epoch
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (user_id) DO NOTHING
                     """,
-                    person.userId(), person.personId(), person.userId(), person.email(), hash, status, EPOCH);
+                    person.userId(),
+                    person.personId(),
+                    person.userId(),
+                    person.email(),
+                    hash,
+                    status,
+                    person.canHandleEntry(),
+                    epoch);
             jdbc.update(
                     """
                     INSERT INTO ops.sys_user_role (user_id, role_code, reset_epoch)
                     VALUES (?, ?, ?)
                     ON CONFLICT (user_id, role_code) DO NOTHING
                     """,
-                    person.userId(), person.role(), EPOCH);
+                    person.userId(),
+                    person.role(),
+                    epoch);
             jdbc.update(
                     """
                     UPDATE ops.cmdb_person
@@ -584,8 +630,115 @@ public class DemoDataSeeder implements ApplicationRunner {
                         updated_at = ?
                     WHERE person_id = ?
                     """,
-                    person.userId(), DateTimes.now(), person.personId());
+                    person.userId(),
+                    DateTimes.now(),
+                    person.personId());
+            if (person.canHandleEntry()) {
+                jdbc.update(
+                        """
+                        UPDATE ops.sys_user
+                        SET can_handle_entry = true, updated_at = ?
+                        WHERE user_id = ? AND deleted = false
+                        """,
+                        DateTimes.now(),
+                        person.userId());
+            }
         }
+    }
+
+    /**
+     * 旧库兼容：若 ops04 仍挂在 P000011，则迁到 P000017，腾出 P000011 给 apply01。
+     */
+    private void reconcileOps04PersonConflict(int epoch) {
+        List<Map<String, Object>> ops04 = jdbc.queryForList(
+                "SELECT user_id, person_id FROM ops.sys_user WHERE user_id = 'ops04' AND deleted = false");
+        if (ops04.isEmpty()) {
+            return;
+        }
+        String personId = (String) ops04.getFirst().get("person_id");
+        if (!"P000011".equals(personId)) {
+            return;
+        }
+        Integer applyExists = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops.sys_user WHERE user_id = 'apply01' AND deleted = false", Integer.class);
+        jdbc.update(
+                """
+                INSERT INTO ops.cmdb_person (
+                    person_id, name, emp_no, email, person_type, company_id, func_group_id,
+                    onboard_role, admin_created, presence_status, reset_epoch
+                ) VALUES ('P000017', '罗青', 'OPS04', 'ops04@example.com', 'INTERNAL', 'CO-001', 'FG-001',
+                    'R4', true, 'ONSITE', ?)
+                ON CONFLICT (person_id) DO NOTHING
+                """,
+                epoch);
+        jdbc.update("UPDATE ops.cmdb_person SET user_id = NULL, updated_at = ? WHERE person_id = 'P000011'", DateTimes.now());
+        jdbc.update(
+                "UPDATE ops.sys_user SET person_id = 'P000017', updated_at = ? WHERE user_id = 'ops04'",
+                DateTimes.now());
+        jdbc.update(
+                "UPDATE ops.cmdb_person SET user_id = 'ops04', name = '罗青', emp_no = 'OPS04', updated_at = ? WHERE person_id = 'P000017'",
+                DateTimes.now());
+        jdbc.update(
+                """
+                UPDATE ops.cmdb_maintainer
+                SET person_id = 'P000017', updated_at = ?
+                WHERE person_id = 'P000011' AND ci_id = 'HOST000009' AND deleted = false
+                """,
+                DateTimes.now());
+        if (applyExists == null || applyExists < 1) {
+            jdbc.update(
+                    """
+                    UPDATE ops.cmdb_person
+                    SET name = '刘洋', emp_no = 'APPLY01', email = 'apply01@demo.example',
+                        onboard_role = 'R7', updated_at = ?
+                    WHERE person_id = 'P000011'
+                    """,
+                    DateTimes.now());
+        }
+    }
+
+    private void ensureHost000009Maintainer(int epoch) {
+        jdbc.update(
+                """
+                UPDATE ops.cmdb_maintainer
+                SET person_id = 'P000017', updated_at = ?
+                WHERE maint_id = 'M-HOST000009' AND person_id = 'P000011' AND deleted = false
+                """,
+                DateTimes.now());
+        jdbc.update(
+                """
+                INSERT INTO ops.cmdb_maintainer (
+                    maint_id, person_id, ci_id, is_primary, status, reset_epoch
+                ) VALUES ('M-HOST000009', 'P000017', 'HOST000009', true, 'ACTIVE', ?)
+                ON CONFLICT (maint_id) DO NOTHING
+                """,
+                epoch);
+    }
+
+    private void seedStorylineWaitEntry(int epoch) {
+        jdbc.update(
+                """
+                INSERT INTO ops.cmdb_person (
+                    person_id, name, emp_no, email, person_type, company_id, func_group_id,
+                    sponsor_user_id, onboard_role, admin_created, presence_status, reset_epoch
+                ) VALUES (
+                    'P000101', '王磊', 'WANGLEI', 'wanglei@demo.example', 'OUTSOURCE',
+                    'CO-001', 'FG-001', 'admin01', 'R4', true, 'WAIT_ENTRY', ?
+                )
+                ON CONFLICT (person_id) DO NOTHING
+                """,
+                epoch);
+        // 故事线人员不得预置账号；若误挂 sys_user 则保持可被第 7 步检出。
+        jdbc.update(
+                """
+                UPDATE ops.cmdb_person
+                SET name = '王磊', emp_no = 'WANGLEI', email = 'wanglei@demo.example',
+                    presence_status = CASE WHEN presence_status = 'OFFBOARDED' THEN presence_status ELSE 'WAIT_ENTRY' END,
+                    onboard_role = 'R4', user_id = NULL, updated_at = ?
+                WHERE person_id = 'P000101'
+                  AND NOT EXISTS (SELECT 1 FROM ops.sys_user u WHERE u.person_id = 'P000101' AND u.deleted = false)
+                """,
+                DateTimes.now());
     }
 
     private void seedBizTopology() {
@@ -634,7 +787,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 new HostSeed("HOST000006", "gpu-b03", "N2", "BIZ-002", "ONLINE", "P000008", 24),
                 new HostSeed("HOST000007", "gpu-b04", "N2", "BIZ-002", "ONLINE", "P000008", 25),
                 new HostSeed("HOST000008", "gpu-b05", "N2", "BIZ-002", "OFFLINE", "P000008", 26),
-                new HostSeed("HOST000009", "gpu-c01", "N2", "BIZ-003", "ONLINE", "P000011", 27),
+                new HostSeed("HOST000009", "gpu-c01", "N2", "BIZ-003", "ONLINE", "P000017", 27),
                 new HostSeed("HOST000010", "gpu-d01", "G2", "BIZ-004", "ONLINE", "P000001", 28),
                 new HostSeed("HOST000011", "gpu-d02", "N1", "BIZ-004", "ONLINE", "P000001", 29),
                 new HostSeed("HOST000012", "gpu-d03", "N1", "BIZ-004", "ONLINE", null, 30));
