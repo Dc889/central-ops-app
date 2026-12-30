@@ -34,17 +34,47 @@ function toQuery(q?: Query): string {
   return s ? "?" + s : "";
 }
 
-async function request<T>(method: "GET" | "POST" | "PATCH", path: string, opts: { query?: Query; body?: unknown } = {}): Promise<T> {
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+const WRITE_METHODS = new Set<Method>(["POST", "PUT", "PATCH", "DELETE"]);
+let resetEpoch = "1";
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function normalizeEpoch(v: unknown): string | null {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return String(v);
+  if (typeof v === "string" && /^\d+$/.test(v.trim())) return String(Number(v.trim()));
+  return null;
+}
+
+function recordEpoch(res: Response, env?: unknown): boolean {
+  let found: string | null = null;
+  if (isRecord(env)) {
+    if (isRecord(env.data)) found = normalizeEpoch(env.data.reset_epoch);
+    if (found === null) found = normalizeEpoch(env.reset_epoch);
+  }
+  if (found === null) found = normalizeEpoch(res.headers?.get("X-Reset-Epoch"));
+  if (found !== null) resetEpoch = found;
+  return found !== null;
+}
+
+async function request<T>(method: Method, path: string, opts: { query?: Query; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") headers["X-Request-Id"] = crypto.randomUUID();
+  if (WRITE_METHODS.has(method)) {
+    headers["X-Request-Id"] = crypto.randomUUID();
+    headers["X-Reset-Epoch"] = resetEpoch;
+  }
   const res = await fetch("/api/v1" + path + toQuery(opts.query), {
     method,
     headers,
     credentials: "include",
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
+  recordEpoch(res);
   const env = (await res.json()) as Envelope<T>;
+  recordEpoch(res, env);
   if (!res.ok || env.code !== "OK") {
     throw new ApiError(res.status, env.code, env.message, env.errors ?? []);
   }
@@ -54,4 +84,7 @@ async function request<T>(method: "GET" | "POST" | "PATCH", path: string, opts: 
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>("GET", path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, { body: body ?? {} }),
+  put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body: body ?? {} }),
+  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body: body ?? {} }),
+  delete: <T>(path: string, body?: unknown) => request<T>("DELETE", path, { body }),
 };
