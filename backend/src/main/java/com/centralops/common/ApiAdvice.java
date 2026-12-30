@@ -43,7 +43,14 @@ public class ApiAdvice {
             default -> ErrorCode.INTERNAL_ERROR;
         };
         if (code == ErrorCode.INTERNAL_ERROR) LOG.error("Request {} failed", RequestContext.requestId(request), ex);
-        var errors = List.of(new ApiResponse.Detail(code.name(), field, code.name()));
+        String msg = code.name();
+        if (ex instanceof ApiException business) {
+            if (business.field() != null) {
+                field = business.field();
+            }
+            msg = business.detailMsg();
+        }
+        var errors = List.of(new ApiResponse.Detail(code.name(), field, msg));
         return ResponseEntity.status(code.status()).body(ApiResponse.failure(code, errors, request));
     }
 }

@@ -58,6 +58,62 @@ public class AccessGuard {
         requireRoles(user, "R1", "R4", "R5", "R7");
     }
 
+    public void requireFlowsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R2", "R3", "R5");
+    }
+
+    public void requireFlowsWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireSlasRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R2", "R3", "R5");
+    }
+
+    public void requireSlasWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireCatalogsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R5");
+    }
+
+    public void requireCatalogsWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireMailRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R5");
+    }
+
+    public void requireMailWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireSurveysRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R5");
+    }
+
+    public void requireSurveysWrite(UserPrincipal user) {
+        requireRoles(user, "R1");
+    }
+
+    public void requireFollowupWrite(UserPrincipal user) {
+        requireRoles(user, "R1", "R5");
+    }
+
+    public void denyWithMessage(UserPrincipal user, String message) {
+        HttpServletRequest request = currentRequest();
+        if (request != null) {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("path", request.getRequestURI());
+            detail.put("method", request.getMethod());
+            detail.put("message", message);
+            audits.denied(user, "ACCESS", request.getRequestURI(), "FORBIDDEN", detail, request);
+        }
+        throw new ApiException(ErrorCode.FORBIDDEN, message);
+    }
+
     public void requireMonMetricsRead(UserPrincipal user) {
         requireRoles(user, "R1", "R4", "R6");
     }
