@@ -41,15 +41,31 @@ interface CatalogNode {
 interface Biz { biz_id: string; biz_name: string; biz_level: string }
 interface Person { person_id: string; name: string }
 
+interface OffboardingItem { item_id?: string; item_type: string; target_id?: string; status: string; result_msg?: string }
+interface OffboardingHandover { ci_id: string; target_person_id?: string; result?: string; maint_id?: string }
 interface OffboardingRow {
-  id?: string; offboarding_id?: string; person_id: string; person_name?: string;
-  handover_person_id: string; handover_person_name?: string; reason: string;
+  offboard_id?: string; offboarding_id?: string; id?: string;
+  person_id: string; person_name?: string;
+  successor_user_id?: string; handover_person_id?: string; handover_person_name?: string;
+  reason: string; status?: string;
+  items?: OffboardingItem[];
+  handovers?: OffboardingHandover[];
   account_disabled?: boolean | string; maintenance_handover?: boolean | string; authorization_revoked?: boolean | string;
 }
 type OffboardingList = OffboardingRow[] | { items?: OffboardingRow[]; records?: OffboardingRow[]; list?: OffboardingRow[] };
 const offboardingUnavailable = "离场交接接口尚未上线，后端就绪后即可发起";
 const offboardingError = (e: unknown) => e instanceof ApiError && [404, 405].includes(e.status) ? offboardingUnavailable : describeError(e);
-const recoveryStatus = (v: boolean | string | undefined) => v === true || v === "COMPLETED" || v === "DONE" ? "已完成" : v === false || v === "PENDING" ? "待完成" : v === "FAILED" ? "失败" : v === "PROCESSING" ? "处理中" : "—";
+const recoveryStatus = (v: boolean | string | undefined) => v === true || v === "COMPLETED" || v === "DONE" ? "已完成" : v === false || v === "PENDING" ? "待完成" : v === "FAILED" ? "失败" : v === "PROCESSING" || v === "RUNNING" ? "处理中" : "—";
+function groupItemStatus(items: OffboardingItem[] | undefined, types: string[], fallback: boolean | string | undefined): string {
+  const matched = (items ?? []).filter(i => types.includes(i.item_type));
+  if (matched.length === 0) return recoveryStatus(fallback);
+  const statuses = matched.map(i => i.status);
+  if (statuses.some(s => s === "FAILED")) return "失败";
+  if (statuses.some(s => s === "PROCESSING" || s === "RUNNING")) return "处理中";
+  if (statuses.some(s => s === "PENDING")) return "待完成";
+  if (statuses.every(s => s === "DONE" || s === "COMPLETED")) return "已完成";
+  return recoveryStatus(statuses[0]);
+}
 
 function Offboarding({ active }: { active: boolean }) {
   const [rows, setRows] = useState<OffboardingRow[]>([]);
@@ -57,7 +73,7 @@ function Offboarding({ active }: { active: boolean }) {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form] = Form.useForm<{ person_id: string; handover_person_id: string; reason: string }>();
+  const [form] = Form.useForm<{ person_id: string; successor_user_id: string; reason: string }>();
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -72,7 +88,11 @@ function Offboarding({ active }: { active: boolean }) {
     setBusy(true);
     try {
       const values = await form.validateFields();
-      await api.post("/entry/offboarding", values);
+      await api.post("/entry/offboarding", {
+        person_id: values.person_id.trim(),
+        successor_user_id: values.successor_user_id.trim(),
+        reason: values.reason.trim(),
+      });
       message.success("离场交接发起成功"); setOpen(false); await load();
     } catch (e) { if (e instanceof Error) message.error(offboardingError(e)); }
     finally { setBusy(false); }
@@ -80,18 +100,18 @@ function Offboarding({ active }: { active: boolean }) {
   return <>
     <div className="svc-toolbar"><div /><Button type="primary" onClick={() => { form.resetFields(); setOpen(true); }}>发起离场交接</Button></div>
     {error ? <Alert type="warning" showIcon message={error} /> : null}
-    <Table<OffboardingRow> loading={loading} rowKey={r => r.offboarding_id ?? r.id ?? r.person_id} dataSource={rows} columns={[
-      { title: "离场人员", render: (_, r) => r.person_name ?? r.person_id },
-      { title: "接手维护人", render: (_, r) => r.handover_person_name ?? r.handover_person_id },
+    <Table<OffboardingRow> loading={loading} rowKey={r => r.offboard_id ?? r.offboarding_id ?? r.id ?? r.person_id} dataSource={rows} columns={[
+      { title: "离场人员", render: (_, r) => r.person_name ? `${r.person_name}（${r.person_id}）` : r.person_id },
+      { title: "接手维护人", render: (_, r) => r.handover_person_name ?? r.successor_user_id ?? r.handover_person_id ?? (r.handovers && r.handovers.length > 0 ? `${r.handovers[0].target_person_id ?? "已交接"}（${r.handovers.length} 台主机）` : "—") },
       { title: "离场原因", dataIndex: "reason" },
-      { title: "账号停用", dataIndex: "account_disabled", render: recoveryStatus },
-      { title: "维护关系交接", dataIndex: "maintenance_handover", render: recoveryStatus },
-      { title: "授权与令牌失效", dataIndex: "authorization_revoked", render: recoveryStatus },
+      { title: "账号停用", render: (_, r) => groupItemStatus(r.items, ["ACCOUNT"], r.account_disabled) },
+      { title: "维护关系交接", render: (_, r) => groupItemStatus(r.items, ["MAINTAIN", "MEMBERSHIP"], r.maintenance_handover) },
+      { title: "授权与令牌失效", render: (_, r) => groupItemStatus(r.items, ["TOKEN", "GW_GRANT", "LLM_GRANT", "WORKLOAD"], r.authorization_revoked) },
     ]} />
     <Modal open={open} title="发起离场交接" destroyOnHidden onCancel={() => setOpen(false)} onOk={submit} confirmLoading={busy} okText="提交离场交接">
       <Form form={form} layout="vertical" preserve={false}>
-        <Form.Item name="person_id" label="离场人员" rules={[{ required: true, whitespace: true, message: "请输入离场人员编号" }]}><Input /></Form.Item>
-        <Form.Item name="handover_person_id" label="接手普通维护人" rules={[{ required: true, whitespace: true, message: "请输入接手普通维护人编号" }]}><Input /></Form.Item>
+        <Form.Item name="person_id" label="离场人员" rules={[{ required: true, whitespace: true, message: "请输入离场人员编号" }]}><Input placeholder="如 P000017" /></Form.Item>
+        <Form.Item name="successor_user_id" label="接手维护人账号（如 ops01）" rules={[{ required: true, whitespace: true, message: "请输入接手维护人账号" }]}><Input placeholder="如 ops01" /></Form.Item>
         <Form.Item name="reason" label="离场原因" rules={[{ required: true, whitespace: true, message: "请输入离场原因" }]}><Input.TextArea maxLength={1000} /></Form.Item>
       </Form>
     </Modal>

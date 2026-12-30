@@ -23,8 +23,20 @@ interface Followup {
 }
 interface Flow { flow_id: string; flow_name: string }
 
-interface PendingSurvey { id?: string; survey_id?: string; name?: string; survey_name?: string; ticket_no?: string }
+interface PendingDimension { dim_id: string; sort_no?: number; dim_name: string; required?: boolean }
+interface PendingSurvey {
+  answer_id?: string; id?: string; survey_id?: string;
+  survey_name?: string; name?: string;
+  ticket_no?: string; ticket_title?: string | null;
+  dimensions?: PendingDimension[];
+}
 type PendingList = PendingSurvey[] | { items?: PendingSurvey[]; records?: PendingSurvey[]; list?: PendingSurvey[] };
+const DEFAULT_DIMENSIONS: PendingDimension[] = [
+  { dim_id: "D1", sort_no: 1, dim_name: "响应速度", required: true },
+  { dim_id: "D2", sort_no: 2, dim_name: "处理质量", required: true },
+  { dim_id: "D3", sort_no: 3, dim_name: "服务态度", required: true },
+];
+const pendingId = (r: PendingSurvey) => r.answer_id ?? r.id ?? r.survey_id ?? "";
 const pendingUnavailable = "待填问卷接口尚未上线，后端就绪后即可在线填答";
 const pendingError = (e: unknown) => e instanceof ApiError && [404, 405].includes(e.status) ? pendingUnavailable : describeError(e);
 
@@ -32,9 +44,9 @@ function PendingSurveys({ active }: { active: boolean }) {
   const [rows, setRows] = useState<PendingSurvey[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<PendingSurvey | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form] = Form.useForm<{ timeliness: number; professionalism: number; attitude: number; comment?: string }>();
+  const [form] = Form.useForm<{ scores?: Record<string, number>; suggestion?: string }>();
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -44,27 +56,38 @@ function PendingSurveys({ active }: { active: boolean }) {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { if (active) void load(); }, [active, load]);
+  const dims = selected?.dimensions && selected.dimensions.length > 0
+    ? [...selected.dimensions].sort((a, b) => (a.sort_no ?? 0) - (b.sort_no ?? 0))
+    : DEFAULT_DIMENSIONS;
   const submit = async () => {
-    if (!selected || busy) return;
+    const id = selected ? pendingId(selected) : "";
+    if (!id || busy) return;
     setBusy(true);
     try {
       const values = await form.validateFields();
-      await api.post("/surveys/" + encodeURIComponent(selected) + "/submit", values);
+      await api.post("/surveys/" + encodeURIComponent(id) + "/submit", {
+        scores: values.scores ?? {},
+        suggestion: values.suggestion ?? "",
+      });
       message.success("问卷提交成功"); setSelected(null); await load();
     } catch (e) { if (e instanceof Error) message.error(pendingError(e)); }
     finally { setBusy(false); }
   };
   return <>
     {error ? <Alert type="warning" showIcon message={error} /> : null}
-    <Table<PendingSurvey> loading={loading} rowKey={r => r.id ?? r.survey_id ?? ""} dataSource={rows} columns={[
-      { title: "问卷名称", render: (_, r) => r.name ?? r.survey_name ?? r.id ?? r.survey_id },
+    <Table<PendingSurvey> loading={loading} rowKey={pendingId} dataSource={rows} columns={[
+      { title: "问卷名称", render: (_, r) => r.survey_name ?? r.name ?? pendingId(r) },
       { title: "工单编号", dataIndex: "ticket_no" },
-      { title: "操作", render: (_, r) => <Button type="link" disabled={!r.id && !r.survey_id} onClick={() => { form.resetFields(); setSelected(r.id ?? r.survey_id ?? null); }}>填写问卷</Button> },
+      { title: "操作", render: (_, r) => <Button type="link" disabled={!pendingId(r)} onClick={() => { form.resetFields(); setSelected(r); }}>填写问卷</Button> },
     ]} />
-    <Modal open={selected !== null} title="填写问卷" destroyOnHidden onCancel={() => setSelected(null)} onOk={submit} confirmLoading={busy} okText="提交问卷">
+    <Modal open={selected !== null} title={selected ? "填写问卷 · " + (selected.survey_name ?? selected.name ?? pendingId(selected)) : "填写问卷"} destroyOnHidden onCancel={() => setSelected(null)} onOk={submit} confirmLoading={busy} okText="提交问卷">
       <Form form={form} layout="vertical" preserve={false}>
-        {([{ name: "timeliness", label: "响应及时性" }, { name: "professionalism", label: "处理专业度" }, { name: "attitude", label: "服务态度" }] as const).map(d => <Form.Item key={d.name} name={d.name} label={d.label} rules={[{ required: true, message: "请选择评分" }, { type: "integer", min: 1, max: 5, message: "评分须为 1–5 分" }]}><InputNumber min={1} max={5} precision={0} /></Form.Item>)}
-        <Form.Item name="comment" label="意见备注"><Input.TextArea maxLength={1000} /></Form.Item>
+        {dims.map(d => (
+          <Form.Item key={d.dim_id} name={["scores", d.dim_id]} label={d.dim_name} rules={[...(d.required === false ? [] : [{ required: true, message: "请选择评分" }]), { type: "integer", min: 1, max: 5, message: "评分须为 1–5 分" }]}>
+            <InputNumber min={1} max={5} precision={0} />
+          </Form.Item>
+        ))}
+        <Form.Item name="suggestion" label="评价建议"><Input.TextArea maxLength={1000} /></Form.Item>
       </Form>
     </Modal>
   </>;

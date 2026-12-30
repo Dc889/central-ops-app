@@ -6,17 +6,29 @@ import SurveyPage from "./SurveyPage";
 import EntryPage from "./EntryPage";
 
 const ok = (data: unknown) => ({ status: 200, code: "OK", data });
-const pending = { id: "S-DEMO", name: "服务满意度回访", ticket_no: "T-DEMO" };
+const pending = {
+  answer_id: "ANS000004",
+  survey_name: "服务满意度回访",
+  ticket_no: "T-DEMO",
+  dimensions: [
+    { dim_id: "D1", sort_no: 1, dim_name: "响应及时性", required: true },
+    { dim_id: "D2", sort_no: 2, dim_name: "处理专业度", required: true },
+    { dim_id: "D3", sort_no: 3, dim_name: "服务态度", required: true },
+  ],
+};
 const offboarding = {
-  id: "O-DEMO",
-  person_id: "P-DEMO",
+  offboard_id: "OFF000001",
+  person_id: "P000017",
   person_name: "王磊",
-  handover_person_id: "P-NEXT",
-  handover_person_name: "李明",
   reason: "项目周期结束",
-  account_disabled: true,
-  maintenance_handover: "PENDING",
-  authorization_revoked: "FAILED",
+  status: "DONE",
+  items: [
+    { item_type: "ACCOUNT", status: "DONE", result_msg: "账号已停用" },
+    { item_type: "MAINTAIN", status: "PENDING", result_msg: "待移交" },
+    { item_type: "TOKEN", status: "FAILED", result_msg: "吊销重试中" },
+    { item_type: "GW_GRANT", status: "DONE", result_msg: "网关授权已吊销" },
+  ],
+  handovers: [{ ci_id: "HOST000003", target_person_id: "P000010", result: "DONE" }],
 };
 
 function setup(kind: "survey" | "entry", data: unknown, status = 200, postStatus = 200) {
@@ -26,7 +38,7 @@ function setup(kind: "survey" | "entry", data: unknown, status = 200, postStatus
     "GET /api/v1/surveys": () => ok({ items: [] }),
     "GET /api/v1/tickets": () => ok({ items: [], total: 0 }),
     ["GET " + path]: () => (status === 200 ? ok(data) : { status, code: "NOT_FOUND" }),
-    ["POST " + (kind === "survey" ? "/api/v1/surveys/S-DEMO/submit" : path)]: () =>
+    ["POST " + (kind === "survey" ? "/api/v1/surveys/ANS000004/submit" : path)]: () =>
       postStatus === 200 ? ok({}) : { status: postStatus, code: "METHOD_NOT_ALLOWED" },
   });
   return render(
@@ -54,8 +66,8 @@ describe("待填问卷与离场交接", () => {
     expect(await screen.findByText("服务满意度回访")).toBeInTheDocument();
   });
 
-  it("填写问卷提交三维评分与备注并刷新列表", async () => {
-    setup("survey", [pending]);
+  it("填写问卷按维度提交 scores 与 suggestion 并刷新列表", async () => {
+    setup("survey", { items: [pending] });
     activate("survey");
     fireEvent.click(await screen.findByRole("button", { name: "填写问卷" }));
     const dialog = within(await screen.findByRole("dialog"));
@@ -66,40 +78,40 @@ describe("待填问卷与离场交接", () => {
     ]) {
       fireEvent.change(dialog.getByLabelText(label), { target: { value } });
     }
-    fireEvent.change(dialog.getByLabelText("意见备注"), { target: { value: "响应及时" } });
+    fireEvent.change(dialog.getByLabelText("评价建议"), { target: { value: "响应及时" } });
     fireEvent.click(dialog.getByRole("button", { name: "提交问卷" }));
     expect(await screen.findByText("问卷提交成功")).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-      timeliness: 5,
-      professionalism: 4,
-      attitude: 3,
-      comment: "响应及时",
+    const post = calls.find((c) => c.method === "POST");
+    expect(post?.path).toBe("/api/v1/surveys/ANS000004/submit");
+    expect(post?.body).toEqual({
+      scores: { D1: 5, D2: 4, D3: 3 },
+      suggestion: "响应及时",
     });
     await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/pending"))).toHaveLength(2));
   });
 
-  it.each(["array", "items", "records", "list"])("离场交接兼容 %s 结构并展示逐项回收状态", async (shape) => {
+  it.each(["array", "items", "records", "list"])("离场交接兼容 %s 结构并映射 items 回收状态", async (shape) => {
     setup("entry", shape === "array" ? [offboarding] : { [shape]: [offboarding] });
     activate("entry");
-    expect(await screen.findByText("王磊")).toBeInTheDocument();
-    for (const text of ["李明", "项目周期结束", "已完成", "待完成", "失败", "账号停用", "维护关系交接", "授权与令牌失效"]) {
+    expect(await screen.findByText("王磊（P000017）")).toBeInTheDocument();
+    for (const text of ["P000010（1 台主机）", "项目周期结束", "已完成", "待完成", "失败", "账号停用", "维护关系交接", "授权与令牌失效"]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
   });
 
-  it("发起离场交接提交参数并刷新列表", async () => {
-    setup("entry", []);
+  it("发起离场交接提交 successor_user_id 并刷新列表", async () => {
+    setup("entry", { items: [] });
     activate("entry");
     fireEvent.click(await screen.findByRole("button", { name: "发起离场交接" }));
     const dialog = within(await screen.findByRole("dialog"));
-    fireEvent.change(dialog.getByLabelText("离场人员"), { target: { value: "P-DEMO" } });
-    fireEvent.change(dialog.getByLabelText("接手普通维护人"), { target: { value: "P-NEXT" } });
+    fireEvent.change(dialog.getByLabelText("离场人员"), { target: { value: "P000017" } });
+    fireEvent.change(dialog.getByLabelText("接手维护人账号（如 ops01）"), { target: { value: "ops01" } });
     fireEvent.change(dialog.getByLabelText("离场原因"), { target: { value: "岗位调整" } });
     fireEvent.click(dialog.getByRole("button", { name: "提交离场交接" }));
     expect(await screen.findByText("离场交接发起成功")).toBeInTheDocument();
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({
-      person_id: "P-DEMO",
-      handover_person_id: "P-NEXT",
+      person_id: "P000017",
+      successor_user_id: "ops01",
       reason: "岗位调整",
     });
     await waitFor(() => expect(calls.filter((c) => c.path.endsWith("/offboarding") && c.method === "GET")).toHaveLength(2));
