@@ -2,11 +2,13 @@ import { Alert, Table, Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
+import DemoConsoleTab from "./DemoConsoleTab";
 
 const tabs = [
   { key: "users", label: "用户" },
   { key: "roles", label: "角色" },
   { key: "audit", label: "操作审计" },
+  { key: "demo-console", label: "演示控制台" },
 ];
 const fields = {
   users: [["账号", "user_id"], ["人员编号", "person_id"], ["姓名", "name"], ["角色", "role"], ["状态", "status"]],
@@ -43,11 +45,11 @@ function SystemTable({ tab }: { tab: SystemTab }) {
 export default function SystemPage() {
   const [params, setParams] = useSearchParams();
   const wanted = params.get("tab");
-  const tab = wanted === "roles" || wanted === "audit" ? wanted : "users";
+  const tab = wanted === "roles" || wanted === "audit" || wanted === "demo-console" ? wanted : "users";
   return <>
     <div className="page-head"><h2 className="page-title">系统与权限</h2></div>
     <Tabs className="workbench-tabs" activeKey={tab} items={tabs}
       onChange={key => setParams({ tab: key }, { replace: true })} />
-    <div className="table-panel"><SystemTable key={tab} tab={tab} /></div>
+    <div className="table-panel">{tab === "demo-console" ? <DemoConsoleTab /> : <SystemTable key={tab} tab={tab} />}</div>
   </>;
 }
