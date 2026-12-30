@@ -21,13 +21,18 @@ import org.junit.jupiter.api.Test;
 class GatewayProxyTest {
     private HttpServer upstream;
     private GatewayProxy gateway;
-    private int upstreamPort;
     private int gatewayPort;
+    private AtomicReference<String> seenCookie;
+    private AtomicReference<String> seenEpoch;
+    private AtomicReference<String> seenInternal;
+    private AtomicReference<String> seenAppCode;
 
     @BeforeEach
     void setUp() throws IOException {
-        AtomicReference<String> seenCookie = new AtomicReference<>();
-        AtomicReference<String> seenEpoch = new AtomicReference<>();
+        seenCookie = new AtomicReference<>();
+        seenEpoch = new AtomicReference<>();
+        seenInternal = new AtomicReference<>();
+        seenAppCode = new AtomicReference<>();
         upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         upstream.createContext("/api/v1/health", exchange -> {
             seenCookie.set(exchange.getRequestHeaders().getFirst("Cookie"));
@@ -47,18 +52,26 @@ class GatewayProxyTest {
                 os.write(body);
             }
         });
+        upstream.createContext("/open/hosts", exchange -> {
+            seenInternal.set(exchange.getRequestHeaders().getFirst(GatewayProxy.INTERNAL_HEADER));
+            seenAppCode.set(exchange.getRequestHeaders().getFirst("X-App-Code"));
+            byte[] body = ("{\"code\":\"OK\",\"message\":\"成功\",\"data\":{\"items\":["
+                    + "{\"ci_id\":\"HOST000001\",\"hostname\":\"gpu-a01\",\"device_model\":\"G1\","
+                    + "\"biz_id\":\"BIZ-001\",\"run_status\":\"ONLINE\"}]},\"errors\":[],"
+                    + "\"request_id\":\"x\",\"server_time\":\"2026-12-30T00:00:00.000+08:00\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
         upstream.start();
-        upstreamPort = upstream.getAddress().getPort();
-
-        this.seenCookie = seenCookie;
-        this.seenEpoch = seenEpoch;
-        gateway = new GatewayProxy("127.0.0.1", 0, "http://127.0.0.1:" + upstreamPort);
+        int upstreamPort = upstream.getAddress().getPort();
+        gateway = new GatewayProxy(
+                "127.0.0.1", 0, "http://127.0.0.1:" + upstreamPort, "mock-verifier", "mock-gateway-secret");
         gateway.start();
         gatewayPort = gateway.port();
     }
-
-    private AtomicReference<String> seenCookie;
-    private AtomicReference<String> seenEpoch;
 
     @AfterEach
     void tearDown() {
@@ -72,14 +85,14 @@ class GatewayProxyTest {
 
     @Test
     void localHealthDoesNotHitUpstream() throws Exception {
-        HttpResponse<String> res = get("/gateway/health", null, null);
+        HttpResponse<String> res = get("/gateway/health", null, null, null, null);
         assertEquals(200, res.statusCode());
         assertTrue(res.body().contains("\"role\":\"gateway\""));
     }
 
     @Test
     void proxiesHealthAndPassesHeaders() throws Exception {
-        HttpResponse<String> res = get("/api/v1/health", "OPS_SID=demo-sid", "7");
+        HttpResponse<String> res = get("/api/v1/health", "OPS_SID=demo-sid", "7", null, null);
         assertEquals(200, res.statusCode());
         assertTrue(res.body().contains("\"status\":\"UP\""));
         assertEquals("yes", res.headers().firstValue("X-Upstream").orElse(null));
@@ -89,21 +102,74 @@ class GatewayProxyTest {
 
     @Test
     void proxiesCookieBusinessRequest() throws Exception {
-        HttpResponse<String> res = get("/api/v1/auth/me", "OPS_SID=abc", null);
+        HttpResponse<String> res = get("/api/v1/auth/me", "OPS_SID=abc", null, null, null);
         assertEquals(200, res.statusCode());
         assertTrue(res.body().contains("admin01"));
         assertEquals("OPS_SID=abc", seenCookie.get());
     }
 
-    private HttpResponse<String> get(String path, String cookie, String epoch) throws Exception {
+    @Test
+    void gatewayRequiresCredentials() throws Exception {
+        HttpResponse<String> anonym = get("/gw/hosts", null, null, null, null);
+        assertEquals(401, anonym.statusCode());
+
+        HttpResponse<String> invalid = get("/gw/hosts", null, null, "bad", "bad");
+        assertEquals(401, invalid.statusCode());
+
+        HttpResponse<String> ambiguous = request(
+                "GET", "/gw/hosts", null, null, "mock-verifier", "mock-gateway-secret", "token");
+        assertEquals(400, ambiguous.statusCode());
+        assertTrue(ambiguous.body().contains("CRED_AMBIGUOUS"));
+    }
+
+    @Test
+    void gatewayForwardsHostsWithInternalHeader() throws Exception {
+        HttpResponse<String> res = get("/gw/hosts?ci_id=HOST000001", null, null, "mock-verifier", "mock-gateway-secret");
+        assertEquals(200, res.statusCode());
+        assertTrue(res.body().contains("HOST000001"));
+        assertEquals(GatewayProxy.INTERNAL_VALUE, seenInternal.get());
+        assertEquals(null, seenAppCode.get());
+    }
+
+    @Test
+    void gatewayRejectsUnsupportedMethod() throws Exception {
+        HttpResponse<String> res = request(
+                "POST", "/gw/hosts", null, null, "mock-verifier", "mock-gateway-secret", null);
+        assertEquals(405, res.statusCode());
+        assertTrue(res.body().contains("METHOD_NOT_ALLOWED"));
+    }
+
+    private HttpResponse<String> get(String path, String cookie, String epoch, String appCode, String appSecret)
+            throws Exception {
+        return request("GET", path, cookie, epoch, appCode, appSecret, null);
+    }
+
+    private HttpResponse<String> request(
+            String method,
+            String path,
+            String cookie,
+            String epoch,
+            String appCode,
+            String appSecret,
+            String userToken)
+            throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + gatewayPort + path))
                 .timeout(Duration.ofSeconds(5))
-                .GET();
+                .method(method, HttpRequest.BodyPublishers.noBody());
         if (cookie != null) {
             b.header("Cookie", cookie);
         }
         if (epoch != null) {
             b.header("X-Reset-Epoch", epoch);
+        }
+        if (appCode != null) {
+            b.header("X-App-Code", appCode);
+        }
+        if (appSecret != null) {
+            b.header("X-App-Secret", appSecret);
+        }
+        if (userToken != null) {
+            b.header("X-User-Token", userToken);
         }
         return HttpClient.newHttpClient().send(b.build(), HttpResponse.BodyHandlers.ofString());
     }

@@ -17,16 +17,17 @@ mvn -f backend/pom.xml spring-boot:run
 
 | 端口 | 用途 |
 |---|---|
-| 18080 | 核心后端 `/api/v1/*` |
-| 8081 | 简化网关转发（同进程默认开启，透传 Cookie/`OPS_SID`、`X-Reset-Epoch` 等） |
+| 18080 | 核心后端 `/api/v1/*`、`/open/*` |
+| 8081 | 简化网关：`/gw/*` 凭证转发 + 其余路径透传 |
 
 探活：
 
 - 核心：`GET http://127.0.0.1:18080/api/v1/health`
 - 网关本地：`GET http://127.0.0.1:8081/gateway/health`
-- 经网关转发：`GET http://127.0.0.1:8081/api/v1/health`
+- 经网关透传：`GET http://127.0.0.1:8081/api/v1/health`
+- 网关主机查询：`GET http://127.0.0.1:8081/gw/hosts`（需 `X-App-Code` / `X-App-Secret`）
 
-关闭同进程网关：`GATEWAY_ENABLED=false`。仅启动独立网关进程：
+默认演示凭证与 Mock 一致：`mock-verifier` / `mock-gateway-secret`，可用 `VERIFY_GATEWAY_APP_CODE`、`VERIFY_GATEWAY_APP_SECRET` 覆盖。关闭同进程网关：`GATEWAY_ENABLED=false`。仅启动独立网关进程：
 
 ```powershell
 mvn -f backend/pom.xml -DskipTests package

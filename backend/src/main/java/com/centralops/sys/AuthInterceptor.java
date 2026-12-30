@@ -50,10 +50,14 @@ public class AuthInterceptor implements HandlerInterceptor {
                             && request.getHeader("X-Reset-Cred") != null)) {
                 return true;
             }
-            if (AuthSupport.currentConsole(request) == null) {
-                throw new ApiException(ErrorCode.UNAUTHENTICATED);
+            if (AuthSupport.currentConsole(request) != null) {
+                return true;
             }
-            return true;
+            // 仅有业务会话访问演示控制面 → 403；完全未登录 → 401。
+            if (business != null) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+            throw new ApiException(ErrorCode.UNAUTHENTICATED);
         }
 
         if (business == null) {

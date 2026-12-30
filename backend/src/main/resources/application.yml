@@ -25,3 +25,5 @@ centralops:
     bind-host: ${GATEWAY_BIND:0.0.0.0}
     port: ${GATEWAY_PORT:8081}
     upstream: ${GATEWAY_UPSTREAM:http://127.0.0.1:${SERVER_PORT:18080}}
+    app-code: ${VERIFY_GATEWAY_APP_CODE:${GATEWAY_APP_CODE:mock-verifier}}
+    app-secret: ${VERIFY_GATEWAY_APP_SECRET:${GATEWAY_APP_SECRET:mock-gateway-secret}}
