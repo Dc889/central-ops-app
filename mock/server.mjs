@@ -8,6 +8,7 @@ import { getTable } from "./data/tables.mjs";
 import { createP1Mock } from "./p1.mjs";
 import { createP2Store, createP2Handler } from "./data/p2.mjs";
 import { createP3Store, createP3Handler } from "./data/p3.mjs";
+import { createP4Store, createP4Handler } from "./data/p4.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -92,6 +93,7 @@ const CIS = [
 ];
 
 const sessions = new Map(); // sid -> user_id
+const p4 = createP4Handler({ store: createP4Store(), nowIso });
 const p2 = createP2Handler({
   store: createP2Store(), hosts: HOSTS, biz: BIZ, users: USERS, nowIso,
   paginate: (list, q, fields, pk) => paginate(list, q, fields, pk),
@@ -108,6 +110,8 @@ const STATUS = {
   OK: 200, BAD_REQUEST: 400, UNAUTHENTICATED: 401, LOGIN_FAILED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_FAILED: 422,
   VERSION_CONFLICT: 409, STATE_CONFLICT: 409, DUPLICATE_NAME: 409, IN_USE: 409, CRED_AMBIGUOUS: 400, IDENTITY_INVALID: 401,
   COCKPIT_DENIED: 403, METHOD_DENIED: 405,
+  QUARANTINE_LOCKED: 409, COND_EMPTY: 422, K_INVALID: 422, DATA_EGRESS_DENIED: 403, DATA_LEVEL_UNKNOWN: 422,
+  TOOL_ARGS_INVALID: 422, APP_DISABLED: 403,
 };
 const MESSAGE = {
   OK: "成功", UNAUTHENTICATED: "登录已过期，请重新登录", LOGIN_FAILED: "用户名或口令错误",
@@ -289,6 +293,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 演示环境写请求须带 X-Request-Id 与当前轮次 X-Reset-Epoch（接口契约 1.3）。
+  if (/^\/api\/v1\/alerts\/[^/]+\/logs$/.test(p) && (await p4(req, p, q, user, readBody, send))) return;
   if (/^\/api\/v1\/(mon\/|alerts(\/|$)|alert-shields(\/|$)|alert-enrich-rules(\/|$))/.test(p)) {
     if (req.method !== "GET") {
       const epoch = req.headers["x-reset-epoch"];
@@ -308,6 +313,16 @@ const server = http.createServer(async (req, res) => {
     if (await p3(req, p, q, user, readBody, send)) return;
   }
 
+  // P4 日志与大模型接口。演示环境写请求须带 X-Request-Id 与当前轮次 X-Reset-Epoch（接口契约 1.3）。
+  if (/^\/api\/v1\/(log\/|logs(\/|$)|ingest\/logs$|demo\/inject\/logs$|llm\/|apps(\/|$)|credentials\/|kb(\/|$)|agents(\/|$)|agent-)/.test(p)) {
+    if (req.method !== "GET") {
+      const epoch = req.headers["x-reset-epoch"];
+      if (!req.headers["x-request-id"] || epoch === undefined) return send("BAD_REQUEST");
+      if (!/^\d+$/.test(String(epoch))) return send("BAD_REQUEST");
+      if (Number(epoch) !== p1.epoch()) return send("STATE_CONFLICT", null, null, {}, "演示数据轮次已更新，请刷新后重试");
+    }
+    if (await p4(req, p, q, user, readBody, send)) return;
+  }
   const cmdbRoute = p === "/api/v1/cmdb/biz" || p === "/api/v1/cmdb/cis" || p.startsWith("/api/v1/cmdb/cis/");
   if (cmdbRoute && !user.roles.some((r) => CMDB_READ.has(r))) return send("FORBIDDEN");
 

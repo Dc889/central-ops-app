@@ -8,6 +8,11 @@ import AlertsPage from "../monitor/AlertsPage";
 import EntryPage from "../service/EntryPage";
 import SettingsPage from "../service/SettingsPage";
 import SurveyPage from "../service/SurveyPage";
+import LogsExplorePage from "../logs/LogsExplorePage";
+import LogsGovernancePage from "../logs/LogsGovernancePage";
+import ModelsPage from "../ai/ModelsPage";
+import KbPage from "../ai/KbPage";
+import AgentsPage from "../ai/AgentsPage";
 
 export default function WorkbenchPage() {
   const loc = useLocation();
@@ -31,7 +36,7 @@ export default function WorkbenchPage() {
           items={tabs.map((t) => ({ key: t.key, label: t.label }))}
         />
       ) : null}
-      {activeTab?.key === "cockpits" ? <Cockpit/> : loc.pathname === "/monitor/compute" ? <ComputePage key={activeTab?.key} tab={activeTab?.key ?? "tasks"}/> : loc.pathname === "/monitor/alerts" ? <AlertsPage key={activeTab?.key} tab={activeTab?.key ?? "overview"}/> : loc.pathname === "/service/entry" ? <EntryPage key={activeTab?.key} tab={activeTab?.key ?? "tickets"}/> : loc.pathname === "/service/settings" ? <SettingsPage key={activeTab?.key} tab={activeTab?.key ?? "sla"}/> : loc.pathname === "/service/survey" ? <SurveyPage key={activeTab?.key} tab={activeTab?.key ?? "design"}/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
+      {activeTab?.key === "cockpits" ? <Cockpit/> : loc.pathname === "/monitor/compute" ? <ComputePage key={activeTab?.key} tab={activeTab?.key ?? "tasks"}/> : loc.pathname === "/monitor/alerts" ? <AlertsPage key={activeTab?.key} tab={activeTab?.key ?? "overview"}/> : loc.pathname === "/service/entry" ? <EntryPage key={activeTab?.key} tab={activeTab?.key ?? "tickets"}/> : loc.pathname === "/service/settings" ? <SettingsPage key={activeTab?.key} tab={activeTab?.key ?? "sla"}/> : loc.pathname === "/service/survey" ? <SurveyPage key={activeTab?.key} tab={activeTab?.key ?? "design"}/> : loc.pathname === "/logs/explore" ? <LogsExplorePage key={activeTab?.key} tab={activeTab?.key ?? "dashboard"}/> : loc.pathname === "/logs/governance" ? <LogsGovernancePage key={activeTab?.key} tab={activeTab?.key ?? "cleaning"}/> : loc.pathname === "/ai/models" ? <ModelsPage key={activeTab?.key} tab={activeTab?.key ?? "access"}/> : loc.pathname === "/ai/kb" ? <KbPage/> : loc.pathname === "/ai/agents" ? <AgentsPage/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
     </>
   );
 }

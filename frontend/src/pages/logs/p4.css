@@ -1,0 +1,12 @@
+.p4-link { padding: 0; height: auto; }
+.p4-subtitle { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+.p4-bars { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
+.p4-bar { display: grid; grid-template-columns: 150px 1fr 64px; align-items: center; gap: 8px; font-size: 13px; }
+.p4-bar-track { background: #eef1f5; height: 10px; border-radius: 2px; overflow: hidden; }
+.p4-bar-fill { background: #3b6ea5; height: 10px; }
+.p4-num { text-align: right; font-variant-numeric: tabular-nums; }
+.p4-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.p4-pre { background: #f6f8fa; border: 1px solid #e1e6ed; padding: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0; max-height: 260px; overflow: auto; }
+.p4-section { margin-top: 20px; padding-top: 12px; border-top: 1px solid #e1e6ed; }
+.p4-trace { list-style: none; padding: 0; margin: 0; }
+.p4-trace li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #eef1f5; }
