@@ -43,6 +43,21 @@ public class SurveyController {
         return ApiResponse.success(surveys.stats(from, to), request);
     }
 
+    @GetMapping("/api/v1/surveys/pending")
+    public ApiResponse<Map<String, Object>> pendingSurveys(HttpServletRequest request) {
+        RequestContext.read(request);
+        UserPrincipal user = AuthSupport.requireUser(request);
+        return ApiResponse.success(surveys.pendingForUser(user), request);
+    }
+
+    @PostMapping("/api/v1/surveys/{id}/submit")
+    public ApiResponse<Map<String, Object>> submitSurvey(
+            @PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        RequestContext.forWrite(request, demo, sessions.currentResetEpoch());
+        UserPrincipal user = AuthSupport.requireUser(request);
+        return ApiResponse.success(surveys.submitAnswer(id, body, user, request), request);
+    }
+
     @GetMapping("/api/v1/surveys")
     public ApiResponse<Map<String, Object>> listSurveys(
             @RequestParam(required = false) Integer page,

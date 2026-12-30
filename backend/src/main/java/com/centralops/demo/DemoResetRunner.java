@@ -247,6 +247,10 @@ public class DemoResetRunner {
                     'rpt_folder','rpt_dataset','file_table','gw_request','gw_grant','test_conn'
                 )
                 """);
+        jdbc.update("DELETE FROM ops.offboard_handover");
+        jdbc.update("DELETE FROM ops.offboard_item");
+        jdbc.update("DELETE FROM ops.offboard_record");
+        seeder.ensureIdentitySeed(resetEpoch);
         seeder.ensureP2Seed(resetEpoch);
         seeder.ensureP3Seed(resetEpoch);
         seeder.ensureP4Seed(resetEpoch);
@@ -282,8 +286,7 @@ public class DemoResetRunner {
     }
 
     /**
-     * 7 基线校验骨架：核对控制行轮次、演示账号与至少一台 OFFLINE 主机仍在。
-     * 完整 STORY-1～STORY-3 字段校验留待后续批次。
+     * 7 基线校验：故事线人员/主机/账号与核心计数；失败时 diff_json 带明确缺漏项。
      */
     private void stepBaselineCheck(int resetEpoch) {
         Integer epoch = jdbc.query(
@@ -292,12 +295,48 @@ public class DemoResetRunner {
         if (epoch == null || epoch != resetEpoch) {
             throw new IllegalStateException("baseline epoch mismatch");
         }
-        Integer admins = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ops.sys_user WHERE user_id = 'admin01' AND status = 'ACTIVE' AND deleted = false",
+        java.util.List<String> diffs = new java.util.ArrayList<>();
+
+        Integer p101 = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM ops.cmdb_person
+                WHERE person_id = 'P000101' AND presence_status = 'WAIT_ENTRY' AND deleted = false
+                  AND NOT EXISTS (
+                      SELECT 1 FROM ops.sys_user u WHERE u.person_id = 'P000101' AND u.deleted = false)
+                """,
                 Integer.class);
-        if (admins == null || admins < 1) {
-            throw new IllegalStateException("admin01 missing");
+        if (p101 == null || p101 < 1) {
+            diffs.add("P000101 WAIT_ENTRY without account missing");
         }
+
+        Integer host003 = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM ops.cmdb_host h
+                WHERE h.ci_id = 'HOST000003' AND h.deleted = false
+                  AND NOT EXISTS (
+                      SELECT 1 FROM ops.cmdb_maintainer m
+                      WHERE m.ci_id = 'HOST000003' AND m.status = 'ACTIVE' AND m.is_primary AND m.deleted = false)
+                """,
+                Integer.class);
+        if (host003 == null || host003 < 1) {
+            diffs.add("HOST000003 without primary maintainer missing");
+        }
+
+        for (String userId : java.util.List.of(
+                "admin01", "admin02", "audit01", "audit02", "super01", "apply01", "sponsor01", "train01",
+                "user01", "user02", "user03", "ops04")) {
+            Integer n = jdbc.queryForObject(
+                    """
+                    SELECT COUNT(*) FROM ops.sys_user
+                    WHERE user_id = ? AND status = 'ACTIVE' AND deleted = false
+                    """,
+                    Integer.class,
+                    userId);
+            if (n == null || n < 1) {
+                diffs.add("storyline account missing: " + userId);
+            }
+        }
+
         Integer offline = jdbc.queryForObject(
                 """
                 SELECT COUNT(*) FROM ops.cmdb_host
@@ -305,7 +344,17 @@ public class DemoResetRunner {
                 """,
                 Integer.class);
         if (offline == null || offline < 1) {
-            throw new IllegalStateException("offline host baseline missing");
+            diffs.add("offline host baseline missing");
+        }
+
+        Integer hosts = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops.cmdb_host WHERE deleted = false", Integer.class);
+        if (hosts == null || hosts < 12) {
+            diffs.add("host count < 12");
+        }
+
+        if (!diffs.isEmpty()) {
+            throw new IllegalStateException(String.join("; ", diffs));
         }
     }
 
