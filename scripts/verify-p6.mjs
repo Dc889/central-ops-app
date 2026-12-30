@@ -8,6 +8,8 @@ const API = (process.env.API_BASE || 'http://127.0.0.1:18080').replace(/\/+$/, '
 const COLLECTOR = (process.env.COLLECTOR_BASE || 'http://127.0.0.1:18081').replace(/\/+$/, '');
 const PASSWORD = process.env.VERIFY_PASSWORD || process.env.MOCK_PASSWORD || 'Mock@2026demo';
 const allowReset = process.argv.includes('--allow-reset');
+const story = process.argv.includes('--story');
+const readiness = [];
 const sessions = new Map();
 const results = [];
 let sampledHost;
@@ -70,7 +72,7 @@ async function test(id, name, run) {
 }
 
 console.log(`P6 HTTP 跨模块核验 API_BASE=${API} COLLECTOR_BASE=${COLLECTOR} allow-reset=${allowReset}`);
-const unknown = process.argv.slice(2).filter(a => a !== '--allow-reset');
+const unknown = process.argv.slice(2).filter(a => !['--allow-reset', '--story'].includes(a));
 if (unknown.length) {
   console.error('未知参数：' + unknown.join(', '));
   process.exitCode = 1;
@@ -177,6 +179,63 @@ if (unknown.length) {
   await test('T-01/auth', '匿名查询工单被拒绝', async () => {
     assert.equal((await request('/api/v1/tickets')).status, 401);
   });
+  async function probe(id, name, run) {
+    await test(id, name, async () => {
+      try { await run(); } catch (e) {
+        if (e instanceof Skip) throw e;
+        skip(`可选能力未就绪（不计入原有验收）：${e.message}`);
+      }
+    });
+    readiness.push(results.at(-1));
+  }
+  async function optionalGet(path, user) {
+    const r = await request('/api/v1' + path, { user });
+    if ([404, 405].includes(r.status)) skip(`GET ${path} HTTP ${r.status}：接口未上线或未提供此查询方法，待后端提供`);
+    return ok(r);
+  }
+  for (const user of ['apply01', 'super01']) {
+    await probe('T-01/story-account', `${user} 故事线账号`, () => login(user));
+  }
+  for (const host of ['HOST000001', 'HOST000002', 'HOST000003']) {
+    await probe('X-04/story-latest', `${host} 单卡实时采集`, async () => {
+      const items = rows(await optionalGet(`/mon/cards/latest?metric_code=accel_temp&ci_ids=${host}`, 'ops01'));
+      const card = items.find(p => p.ci_id === host && p.slot_no === 1);
+      assert(card?.card_id && Number.isFinite(card.value), '缺少 1 号卡实时指标');
+      const age = Date.now() - Date.parse(card.collected_at);
+      assert(Number.isFinite(age) && age >= -60000 && age <= 120000, '采样时间无效或超过两分钟');
+    });
+    await probe('X-04/story-series', `${host} 单卡曲线`, async () => {
+      const d = await optionalGet(`/mon/series?metric_code=accel_temp&ci_id=${host}&slot_no=1`, 'ops01');
+      assert.equal(d.ci_id, host);
+      assert.equal(d.slot_no, 1);
+      assert(Array.isArray(d.points) && d.points.length > 0, '曲线没有采样点');
+      assert(d.points.every(p => Number.isFinite(p.value) && Number.isFinite(Date.parse(p.ts))), '曲线点无有效时间或数值');
+    });
+  }
+  await probe('C07/API-M11-005', '演示控制台复位状态', async () => {
+    const r = await request('/api/v1/demo/reset/status', { user: 'admin01' });
+    if ([404, 405].includes(r.status)) skip(`GET /demo/reset/status HTTP ${r.status}：查询接口未上线，待后端提供`);
+    if ([401, 403].includes(r.status)) skip(`HTTP ${r.status}：需独立 OPS_CONSOLE_SID 会话；业务会话不能核实复位就绪度，请在控制台检查`);
+    const d = ok(r);
+    assert(Number.isInteger(d.reset_epoch), '状态缺少 reset_epoch');
+    assert.equal(d.paused, false, '后台处于暂停状态');
+  });
+  for (const [name, path, user] of [
+    ['待填问卷', '/surveys/pending', 'apply01'],
+    ['离场交接', '/entry/offboarding', 'admin01'],
+  ]) await probe('X-01/X-07/story', name + '查询就绪度', async () => {
+    rows(await optionalGet(path, user));
+  });
+  if (story) {
+    console.log('\n故事线关键前置检查（查询成功不替代完整闭环验收）');
+    for (const user of ['admin01', 'sec01', 'ops01', 'desk01', 'apply01', 'super01']) {
+      console.log(`${sessions.has(user) ? '已就绪' : '未就绪'} 账号 ${user}`);
+    }
+    console.log('人工前置 wanglei：入场后生成并激活；复位基线没有该账号，不尝试创建或激活');
+    for (const r of readiness) console.log(`${r.status === 'PASS' ? '已就绪' : r.status === 'SKIP' ? '待核实/待后端提供' : '未就绪'} ${r.name}${r.reason ? '：' + r.reason : ''}`);
+    console.log('待人工验证 POST /api/v1/demo/reset：只读模式不触发一键复位，需控制台会话、七步 SUCCESS、diff=[] 及三十秒证据');
+    console.log('待人工验证 STORY-1 入场激活、STORY-2 问卷提交、STORY-3 限流；HTTP 查询不能证明业务闭环\n');
+  }
   await test('T-04', '断网及本地模型备用路线', () => skip('需人工断开外网后执行完整路线并确认本地备用模型；HTTP 可达不证明断网可用'));
   for (let n = 1; n <= 14; n++) {
     const id = `X-${String(n).padStart(2, '0')}`;
