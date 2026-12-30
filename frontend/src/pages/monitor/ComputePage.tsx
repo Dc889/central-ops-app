@@ -46,7 +46,8 @@ function useHosts() {
   const load = useCallback(async () => {
     try {
       const p = await api.get<Page<CiItem>>("/cmdb/cis", { ci_type: "HOST", page: 1, page_size: 100 });
-      setHosts(p.items);
+      setHosts([...p.items].sort((a, b) =>
+        (a.ci_name ?? "").localeCompare(b.ci_name ?? "", "zh-CN", { numeric: true }) || a.ci_id.localeCompare(b.ci_id, "zh-CN", { numeric: true })));
     } catch { /* 保留已获取的主机列表 */ }
   }, []);
   useEffect(() => { void load(); }, [load]);

@@ -34,12 +34,13 @@ const history = new Map<string, SeriesPoint[]>();
 const generatedSeries = new Set<string>();
 
 // 接口在主机没有采集记录时返回固定公式生成的演示曲线。
-function isGenerated(metric: string, points: SeriesPoint[]): boolean {
+export function isGenerated(metric: string, points: SeriesPoint[]): boolean {
   if (points.length !== 30) return false;
   const base = metric.includes("temp") ? 60 : 45;
   return points.every((p, i) => {
     const expected = Math.round((base + Math.sin(i / 3.0) * 6 + (i % 5)) * 10.0) / 10.0;
-    const spaced = i === 0 || timeOf(p.ts) - timeOf(points[i - 1].ts) === 120000;
+    const delta = i === 0 ? 120000 : timeOf(p.ts) - timeOf(points[i - 1].ts);
+    const spaced = Number.isFinite(delta) && Math.abs(delta - 120000) <= 1000;
     return spaced && Math.abs(Number(p.value) - expected) < 0.001;
   });
 }

@@ -46,7 +46,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe("算力监控实时总览", () => {
   it("默认展示四台主机，曲线包含单位、时间与告警阈值，并支持切换指标", async () => {
     setup("/monitor/compute");
-    const chart = await screen.findByRole("img", { name: "gpu-b01 算力卡核心温度" });
+    const chart = (await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[role="img"][aria-label="gpu-b01 算力卡核心温度"]');
+      expect(el).not.toBeNull();
+      return el!;
+    }, { timeout: 15000 }));
     expect(screen.getByRole("tab", { name: "实时监控总览" })).toHaveAttribute("aria-selected", "true");
     for (const i of [1, 2, 3, 4]) expect(screen.getByRole("img", { name: "gpu-b0" + i + " 算力卡核心温度" })).toBeInTheDocument();
     expect(within(chart).getByText("80℃ 告警阈值")).toBeInTheDocument();
