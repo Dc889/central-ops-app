@@ -7,7 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_HOSTS = ['HOST000004', 'HOST000005', 'HOST000006', 'HOST000007'];
+export const DEFAULT_HOSTS = [
+  'HOST000001', 'HOST000002', 'HOST000003',
+  'HOST000004', 'HOST000005', 'HOST000006', 'HOST000007',
+  ...Array.from({ length: 12 }, (_, i) => 'HOST' + String(101 + i).padStart(6, '0')),
+];
+const isDemoHost = (host) => /^HOST0001(?:0[1-9]|1[0-2])$/.test(host);
 const BASE_TEMP = 60;
 const round = (n) => Math.round(n * 100) / 100;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -143,11 +148,11 @@ export function createCollector(options = {}) {
   }
   const hostIds = [...new Set(hosts)];
   const inventory = new Map(hostIds.map(host => [host, options.cards?.[host] ?? (options.cmdbInventory ? [] :
-    [1, 2, 3, 4].map(slot_no => ({ slot_no, card_id: host + '-' + slot_no })))]));
+    Array.from({ length: isDemoHost(host) ? 8 : 4 }, (_, i) => ({ slot_no: i + 1, card_id: host + '-' + (i + 1) })))]));
   let inventoryAt = 0;
   const slots = host => inventory.get(host).map(card => card.slot_no);
   const temperature = (host, slot) => overrides.get(host + ':' + slot) ??
-    (/^HOST0001(?:0[1-9]|1[0-2])$/.test(host) ? round(58 + slot + Math.sin(sequence / 4 + slot)) : BASE_TEMP);
+    (isDemoHost(host) ? round(58 + slot + Math.sin(sequence / 4 + slot)) : BASE_TEMP);
   async function refreshInventory() {
     if (!options.cmdbInventory || Date.now() - inventoryAt < 30000) return;
     const rows = await Promise.all(hostIds.map(async host => {
