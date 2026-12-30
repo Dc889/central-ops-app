@@ -14,6 +14,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly errors: ApiErrorItem[];
+  data?: unknown;
   constructor(status: number, code: string, message: string, errors: ApiErrorItem[]) {
     super(message);
     this.status = status;
@@ -92,7 +93,9 @@ async function request<T>(method: Method, path: string, opts: { query?: Query; b
   const env = (await res.json()) as Envelope<T>;
   recordEpoch(res, env);
   if (!res.ok || (env.code !== "OK" && env.code !== 0)) {
-    throw new ApiError(res.status, String(env.code), env.message, env.errors ?? []);
+    const error = new ApiError(res.status, String(env.code), env.message, env.errors ?? []);
+    error.data = env.data;
+    throw error;
   }
   return env.data;
 }
@@ -105,6 +108,8 @@ export const api = {
   delete: <T>(path: string, body?: unknown) => request<T>("DELETE", path, { body }),
   del: <T>(path: string, query?: Query) => request<T>("DELETE", path, { query }),
 };
+
+export function currentResetEpoch(): string { return resetEpoch; }
 
 // 将接口错误整理为可直接展示的文字：优先使用字段明细。
 export function describeError(e: unknown): string {
