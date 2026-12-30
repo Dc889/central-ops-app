@@ -255,7 +255,7 @@ function SourcePreview({ kind, source, onClose }: { kind: Kind; source: Row; onC
           } else if (live) setData({ tables: r.tables, columns: [], rows: [] });
         }
       } catch (e: any) {
-        if (live) setError(runtimeError(e));
+        if (live) setError(kind === "rpt" ? (e?.errors?.[0]?.msg || e?.message || "请求失败") : runtimeError(e));
       }
     })();
     return () => { live = false; };
