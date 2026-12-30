@@ -14,6 +14,7 @@
     "verify:p2": "node scripts/verify/verify-p2.mjs",
     "verify:p3": "node scripts/verify/verify-p3.mjs",
     "verify:p4": "node scripts/verify/verify-p4.mjs",
-    "verify:p5": "node scripts/verify/verify-p5.mjs"
+    "verify:p5": "node scripts/verify/verify-p5.mjs",
+    "verify:p6": "node scripts/verify-p6.mjs"
   }
 }
