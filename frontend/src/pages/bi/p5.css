@@ -1,0 +1,97 @@
+.p5-panel { background: #fff; padding: 16px; border: 1px solid #e1e6ed; border-radius: 4px; min-width: 0; }
+.p5-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.p5-spacer { flex: 1; }
+.p5-actions .ant-btn { padding: 0 5px; }
+.p5-bad { color: #c0392b; }
+.p5-muted { color: #687386; font-size: 13px; }
+.p5-mb { margin-bottom: 12px; }
+.p5-mt { margin-top: 12px; }
+.p5-section { font-size: 15px; font-weight: 600; margin: 24px 0 12px; padding-top: 16px; border-top: 1px solid #e8ebf0; }
+.p5-subhead { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 4px 0; }
+.p5-stack { display: flex; flex-direction: column; gap: 12px; }
+.p5-stack > label, .p5-grid2 > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.p5-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.p5-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.p5-inline { display: inline-flex; align-items: center; gap: 6px; }
+.p5-stack > label.p5-inline { flex-direction: row; }
+.p5-inline input[type=color] { width: 34px; height: 30px; border: 1px solid #d9d9d9; background: #fff; padding: 2px; }
+.p5-code, textarea.p5-code { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+.p5-empty { padding: 20px; text-align: center; color: #7b8594; }
+.p5-pre { background: #f6f8fa; border: 1px solid #e1e6ed; padding: 12px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 460px; overflow: auto; margin: 0; }
+.p5-thumb { width: 64px; height: 40px; background: #f1f3f6; display: flex; align-items: center; justify-content: center; }
+.p5-thumb img { width: 100%; height: 100%; }
+.p5-upload-text { padding: 16px; color: #445066; }
+.p5-material-preview { height: 400px; background: #f1f3f6; display: flex; justify-content: center; align-items: center; overflow: hidden; }
+.p5-material-preview img { max-height: 380px; max-width: 100%; object-fit: contain; }
+.p5-pie { display: flex; align-items: center; justify-content: center; gap: 12px; height: 100%; }
+.p5-chart { display: block; }
+.p5-rank { margin: 0; padding: 0; list-style: none; }
+.p5-editor-head { padding-bottom: 12px; border-bottom: 1px solid #e8ebf0; }
+.p5-editor { display: grid; grid-template-columns: 180px minmax(0, 1fr) 300px; gap: 12px; height: calc(100vh - 170px); min-height: 480px; }
+.p5-layers, .p5-props { border: 1px solid #e1e6ed; padding: 12px; overflow: auto; }
+.p5-layers button { display: flex; flex-direction: column; text-align: left; width: 100%; border: 0; border-bottom: 1px solid #eef0f3; background: #fff; padding: 8px; cursor: pointer; color: #263244; }
+.p5-layers button.active { background: #eaf2fc; color: #1f62bb; }
+.p5-layers small { color: #7b8594; font-size: 12px; }
+.p5-editor-canvas { background: #e8ebef; min-width: 0; min-height: 0; padding: 8px; }
+.p5-preview { height: calc(100vh - 130px); min-height: 400px; background: #0b1728; }
+.p5-canvas-host { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.p5-canvas { position: absolute; top: 50%; left: 50%; transform-origin: center center; overflow: hidden; color: #e8eef6; background-size: cover; background-position: center; }
+.p5-widget { position: absolute; box-sizing: border-box; background: #111f33; border: 1px solid #26374d; border-radius: 3px; padding: 14px 18px; display: flex; flex-direction: column; overflow: hidden; touch-action: none; }
+.p5-widget-plain { background: transparent; border-color: transparent; padding: 0; }
+.p5-widget-selected { outline: 3px solid #4c8fd8; outline-offset: -3px; }
+.p5-widget-title { font-size: 20px; font-weight: 500; margin-bottom: 10px; color: #e8eef6; flex: none; }
+.p5-widget-body { flex: 1; min-height: 0; overflow: hidden; }
+.p5-widget-links { display: flex; gap: 6px; padding-top: 8px; overflow: hidden; flex: none; }
+.p5-widget-links button { border: 1px solid #344a65; background: #182a42; color: #c5d5e8; border-radius: 2px; padding: 2px 9px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.p5-widget-links button:hover { background: #24466e; color: #fff; }
+.p5-metric { font-size: 52px; font-weight: 600; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.p5-clock { font-size: 28px; color: #e8eef6; font-variant-numeric: tabular-nums; }
+.p5-screen-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: #9eacc0; font-size: 18px; }
+.p5-screen-error { color: #ef9a91; }
+.p5-screen-table { overflow: auto; height: 100%; }
+.p5-screen-table table { width: 100%; border-collapse: collapse; font-size: 17px; }
+.p5-screen-table th, .p5-screen-table td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #26374d; white-space: nowrap; }
+.p5-screen-table th { color: #b8c5d6; background: #16263c; position: sticky; top: 0; font-weight: 500; }
+.p5-cockpit-list { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 12px; }
+.p5-cockpit-list > div { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #f6f8fa; border: 1px solid #e8ebf0; }
+.p5-cockpit-list span { color: #687386; }
+.p5-order { margin: -8px 0 20px; }
+.p5-order > div { display: flex; align-items: center; padding: 4px 8px; border-bottom: 1px solid #eef0f3; }
+.p5-player { position: fixed; inset: 0; z-index: 1500; background: #081220; color: #e8eef6; display: flex; flex-direction: column; overflow: hidden; }
+.p5-player-head { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-bottom: 1px solid #26374d; background: #0d1a2c; flex: none; flex-wrap: wrap; }
+.p5-player-head h2 { margin: 0 12px 0 0; font-size: 20px; color: #fff; font-weight: 600; }
+.p5-player-time { color: #b8c5d6; font-variant-numeric: tabular-nums; }
+.p5-player-filter { display: flex; gap: 12px; align-items: center; padding: 6px 18px; background: #111f33; }
+.p5-player-loading { flex: 1; display: flex; align-items: center; justify-content: center; }
+.p5-player-grid { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px; grid-template-columns: 1fr; }
+.p5-layout-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.p5-layout-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.p5-layout-main_two { grid-template-columns: 2fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.p5-layout-main_two > :first-child { grid-row: 1 / span 2; }
+.p5-player-screen { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.p5-player-screen > .p5-canvas-host { flex: 1; min-height: 0; }
+.p5-player-screen-name { font-size: 14px; padding: 2px 6px; color: #b8c5d6; }
+.p5-fade { animation: p5-fade .35s ease-in; }
+@keyframes p5-fade { from { opacity: 0; } to { opacity: 1; } }
+.p5-report-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
+.p5-report-tree { border-right: 1px solid #e8ebf0; padding-right: 12px; min-height: 360px; }
+.p5-tree-all { text-align: left; margin: 8px 0 4px; justify-content: flex-start; }
+.p5-tree-all.active { background: #eaf2fc; color: #1f62bb; }
+.p5-tree-actions { margin-top: 12px; border-top: 1px solid #eef0f3; padding-top: 8px; }
+.p5-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.p5-report-chart { height: 340px; margin-bottom: 16px; }
+.p5-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 16px 0; border-top: 1px solid #e8ebf0; border-bottom: 1px solid #e8ebf0; }
+.p5-kpis > div { padding: 12px 16px; border-right: 1px solid #eef0f3; }
+.p5-kpis > div:last-child { border-right: 0; }
+.p5-kpis dt { color: #687386; font-size: 13px; }
+.p5-kpis dd { margin: 6px 0 0; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.p5-usage-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.p5-usage-chart { height: 220px; }
+@media (max-width: 1000px) {
+ .p5-editor { grid-template-columns: 1fr; height: auto; }
+ .p5-editor-canvas { height: 420px; }
+ .p5-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+ .p5-usage-charts, .p5-grid2, .p5-form-grid { grid-template-columns: 1fr; }
+ .p5-report-layout { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .p5-fade { animation: none; } }

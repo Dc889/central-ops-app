@@ -9,6 +9,7 @@ import { createP1Mock } from "./p1.mjs";
 import { createP2Store, createP2Handler } from "./data/p2.mjs";
 import { createP3Store, createP3Handler } from "./data/p3.mjs";
 import { createP4Store, createP4Handler } from "./data/p4.mjs";
+import { createP5Store, createP5Handler } from "./data/p5.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -111,7 +112,7 @@ const STATUS = {
   VERSION_CONFLICT: 409, STATE_CONFLICT: 409, DUPLICATE_NAME: 409, IN_USE: 409, CRED_AMBIGUOUS: 400, IDENTITY_INVALID: 401,
   COCKPIT_DENIED: 403, METHOD_DENIED: 405,
   QUARANTINE_LOCKED: 409, COND_EMPTY: 422, K_INVALID: 422, DATA_EGRESS_DENIED: 403, DATA_LEVEL_UNKNOWN: 422,
-  TOOL_ARGS_INVALID: 422, APP_DISABLED: 403,
+  TOOL_ARGS_INVALID: 422, APP_DISABLED: 403, READONLY_VIOLATION: 422,
 };
 const MESSAGE = {
   OK: "成功", UNAUTHENTICATED: "登录已过期，请重新登录", LOGIN_FAILED: "用户名或口令错误",
@@ -222,15 +223,30 @@ const kw = (q) => (q.get("keyword") || "").trim().toLowerCase();
 
 p1 = createP1Mock({ USERS, BIZ, CIS, sessions, password: MOCK_PASSWORD, nowIso, paginate, cookies, readBody });
 
+const p5 = createP5Handler({ store: createP5Store(), users: USERS, biz: BIZ, cis: CIS, epoch: () => p1.epoch() });
+
 const server = http.createServer(async (req, res) => {
   const requestId = req.headers["x-request-id"] || crypto.randomUUID();
   const url = new URL(req.url, "http://localhost");
   const send = (code, data, errors, headers = {}, message) => {
+    if (code === "__BINARY__") {
+      const h = { "Content-Type": data.type, "Content-Length": data.buf.length, "X-Request-Id": requestId, "X-Reset-Epoch": String(p1.epoch()), "X-Content-Type-Options": "nosniff" };
+      if (data.filename) h['Content-Disposition'] = 'attachment; filename*=UTF-8' + String.fromCharCode(39,39) + encodeURIComponent(data.filename);
+      if (data.truncated) h["X-Truncated"] = "true";
+      if (data.type === 'image/svg+xml') h['Content-Security-Policy'] = 'sandbox';
+      res.writeHead(200, h); res.end(data.buf); return;
+    }
+    if (code === "__GATEWAY_ERROR__") {
+      res.writeHead(data.status, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": data.request_id });
+      res.end(JSON.stringify(envelope(data.body.code || "ERROR", data.body.message || data.body.code || "请求失败", null, [], data.request_id))); return;
+    }
     res.writeHead(STATUS[code] || 500, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": requestId, "X-Reset-Epoch": String(p1.epoch()), ...headers });
     res.end(JSON.stringify(envelope(code, message || MESSAGE[code] || code, data, errors, requestId)));
   };
   const p = url.pathname;
   const q = url.searchParams;
+
+  if (p.startsWith("/gw/") && p5.gateway(req, url, send)) return;
 
   if (await p1.handle(req, res, url, send, requestId)) return;
 
@@ -322,6 +338,21 @@ const server = http.createServer(async (req, res) => {
       if (Number(epoch) !== p1.epoch()) return send("STATE_CONFLICT", null, null, {}, "演示数据轮次已更新，请刷新后重试");
     }
     if (await p4(req, p, q, user, readBody, send)) return;
+  }
+  // P5 数据大屏、自助报表与 API 网关。
+  if (p.startsWith("/api/v1/") && ["vis", "rpt", "play", "gw"].includes(p.split("/")[3])) {
+    if (req.method !== "GET") {
+      const rid = req.headers["x-request-id"];
+      const epoch = req.headers["x-reset-epoch"];
+      if (typeof rid !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rid))
+        return send("BAD_REQUEST", null, [{ code: "BAD_REQUEST", field: "X-Request-Id", msg: "请求头校验失败" }]);
+      if (epoch === undefined || !/^[0-9]+$/.test(String(epoch)))
+        return send("BAD_REQUEST", null, [{ code: "BAD_REQUEST", field: "X-Reset-Epoch", msg: "请求头校验失败" }]);
+      if (Number(epoch) !== p1.epoch())
+        return send("STATE_CONFLICT", null, [{ code: "STATE_CONFLICT", field: "X-Reset-Epoch", msg: "演示轮次不一致" }], {}, "演示数据轮次已更新，请刷新后重试");
+    }
+    if (await p5(req, p, q, user, readBody, send)) return;
+    return send("NOT_FOUND");
   }
   const cmdbRoute = p === "/api/v1/cmdb/biz" || p === "/api/v1/cmdb/cis" || p.startsWith("/api/v1/cmdb/cis/");
   if (cmdbRoute && !user.roles.some((r) => CMDB_READ.has(r))) return send("FORBIDDEN");
