@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Table, Upload } from "antd";
 import { api } from "../../api/client";
-import { Act, Actions, all, CONN, CONN_ERR, Confirm, DataView, download, num, paginate, Status, time, TYPES, upload, useAct, useLoad, useUser } from "./common";
+import { Act, Actions, all, CONN, CONN_ERR, Confirm, DataView, download, num, paginate, Status, time, TYPES, upload, useLoad, useUser } from "./common";
 import type { Row } from "./common";
+import { biError, useBiAct as useAct } from "./Canvas";
 
 const PORTS: Record<string, number> = { MYSQL: 3306, MARIADB: 3306, INFLUXDB: 8086, DORIS: 9030, ORACLE: 1521, HIVE: 10000 };
 const FIELD_TYPES = { INTEGER: "整数", DECIMAL: "小数", DATETIME: "日期时间", BOOLEAN: "布尔", STRING: "文本" };
@@ -22,7 +23,7 @@ export default function Sources({ kind }: { kind: Kind }) {
     await run(async () => {
       const t: Row = await api.post(base + "/test", { source_id: r.source_id });
       if (t.conn_status === "SUCCESS") message.success("连接成功，耗时 " + num(t.latency_ms) + " 毫秒");
-      else message.error("连接失败：" + (CONN_ERR[t.conn_error] || t.conn_error));
+      else message.error("连接失败：" + (CONN_ERR[t.conn_error] || "连接异常"));
       await list.reload();
     });
   }
@@ -38,12 +39,12 @@ export default function Sources({ kind }: { kind: Kind }) {
       <Button onClick={() => void list.reload()}>刷新列表</Button>
       {writable && <Button type="primary" onClick={() => setEditing({})}>新建数据源</Button>}
     </div>
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && <Alert type="error" showIcon message={biError(list.error, "数据源暂未接入")} />}
     <Table<Row> rowKey="source_id" size="middle" loading={list.loading} dataSource={rows} pagination={paginate()} scroll={{ x: 1000 }} columns={[
       { title: kind === "vis" ? "数据源名称" : "连接名称", dataIndex: kind === "vis" ? "name" : "conn_name" },
       { title: "类型", dataIndex: "source_type", width: 110, render: v => TYPES[v] || v },
       { title: "连接地址", key: "addr", render: (_, r) => r.source_type === "API" ? r.url : ["EXCEL", "CSV"].includes(r.source_type) ? "导入文件" : r.host + ":" + r.port + "/" + (r.database || r.db_name) },
-      { title: "连接状态", dataIndex: "conn_status", width: 150, render: (v, r) => <><Status map={CONN} value={v} bad={["FAILED"]} />{r.conn_error ? "（" + (CONN_ERR[r.conn_error] || r.conn_error) + "）" : ""}</> },
+      { title: "连接状态", dataIndex: "conn_status", width: 150, render: (v, r) => <><Status map={CONN} value={v} bad={["FAILED"]} />{r.conn_error ? "（" + (CONN_ERR[r.conn_error] || "连接异常") + "）" : ""}</> },
       ...(kind === "rpt" ? [{ title: "使用状态", dataIndex: "enabled", width: 90, render: (v: boolean) => v ? "启用" : "停用" }] : []),
       { title: "最近测试", dataIndex: "last_test_at", width: 175, render: time },
       { title: kind === "vis" ? "引用数" : "数据集数", key: "refs", width: 90, align: "right", render: (_, r) => num(kind === "vis" ? r.ref_count : r.dataset_count) },
@@ -210,7 +211,7 @@ function SourceEditor({ kind, row, onClose, onSaved }: { kind: Kind; row: Row; o
         <Form.Item name="cache_sec" label="刷新间隔（秒）"><InputNumber min={0} max={2} precision={0} style={{ width: "100%" }} /></Form.Item>
         <Form.Item name="logic_key" label="逻辑标识"><Input placeholder="留空则自动生成" /></Form.Item>
       </div>}
-      {test && <Alert showIcon type={test.conn_status === "SUCCESS" ? "success" : "error"} message={test.conn_status === "SUCCESS" ? "连接成功，耗时 " + num(test.latency_ms) + " 毫秒" : "连接失败：" + (CONN_ERR[test.conn_error] || test.conn_error)} />}
+      {test && <Alert showIcon type={test.conn_status === "SUCCESS" ? "success" : "error"} message={test.conn_status === "SUCCESS" ? "连接成功，耗时 " + num(test.latency_ms) + " 毫秒" : "连接失败：" + (CONN_ERR[test.conn_error] || "连接异常")} />}
       {!!row.references?.length && <div style={{ marginTop: 16 }}><div className="p5-section">引用位置</div>{row.references.map((r: Row) => <div key={r.type + r.id}>{r.name}</div>)}</div>}
     </Form>
   </Drawer>;
@@ -264,7 +265,7 @@ function SourcePreview({ kind, source, onClose }: { kind: Kind; source: Row; onC
       <Button onClick={() => void run(() => download("POST", "/vis/query/export", (source.name || "数据源") + ".csv", { source_id: source.source_id, query, params: {} }))}>导出预览结果</Button>
     </Space>}>
     {kind === "vis" && <Input.TextArea aria-label="查询语句" value={query} onChange={e => setQuery(e.target.value)} rows={3} className="p5-code" style={{ marginBottom: 16 }} />}
-    {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
+    {error && <Alert type="error" showIcon message={biError(error, "数据源暂未接入")} style={{ marginBottom: 12 }} />}
     {(kind === "vis" || !has("R6") === false) && <DataView data={data} />}
     {kind === "rpt" && data?.tables && <>
       <div className="p5-section">数据表</div>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Alert, AutoComplete, Button, Checkbox, Drawer, Form, Input, Modal, Radio, Select, Space, Table, Tree } from "antd";
 import type { TreeDataNode } from "antd";
-import { api, describeError } from "../../api/client";
-import { Act, Actions, all, Chart, Confirm, DataView, download, num, opts, paginate, time, useAct, useLoad, useUser } from "./common";
+import { api } from "../../api/client";
+import { Act, Actions, all, Chart, Confirm, DataView, download, num, opts, paginate, time, useLoad, useUser } from "./common";
 import type { Row } from "./common";
+import { biError, useBiAct as useAct } from "./Canvas";
 
 const OPS: Record<string, string> = { EQ: "等于", NE: "不等于", CONTAINS: "包含", GT: "大于", GTE: "大于等于", LT: "小于", LTE: "小于等于", IN: "属于（逗号分隔）" };
 const FT: Record<string, string> = { INTEGER: "整数", DECIMAL: "小数", DATETIME: "日期时间", BOOLEAN: "布尔", STRING: "文本" };
@@ -45,7 +46,7 @@ export default function Reports() {
   for (let i = 0; i < folders.length; i++) for (const f of folders) if (subtree.has(f.parent_id)) subtree.add(f.folder_id);
   const rows = (list.data?.datasets || []).filter(d => (!folder || subtree.has(d.folder_id)) && d.name.toLowerCase().includes(keyword.trim().toLowerCase()));
   return <div className="p5-panel">
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && <Alert type="error" showIcon message={biError(list.error, "报表数据暂未接入")} />}
     <div className="p5-report-layout">
       <aside className="p5-report-tree">
         <div className="p5-subhead">数据集目录<span className="p5-spacer" />{writable && <Act onClick={() => setFolderEdit({ parent_id: folder || null })}>新建目录</Act>}</div>
@@ -112,7 +113,7 @@ function DatasetEditor({ initial, sources, folders, onClose, onSaved }: { initia
         const schema = await api.post<Row>("/rpt/datasets/schema", { source_id: initial.source_id, mode: initial.mode, table_name: initial.table_name, query: initial.query });
         if (live) setColumns(schema.columns);
       }
-    }).catch(e => { if (live) setError(describeError(e)); });
+    }).catch(() => { if (live) setError("报表数据暂未接入"); });
     return () => { live = false; };
   }, [d.source_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -138,7 +139,7 @@ function DatasetEditor({ initial, sources, folders, onClose, onSaved }: { initia
         else await api.post("/rpt/datasets", body);
         onSaved();
       }, "数据集已保存")}>保存数据集</Button></Space>}>
-    {error && <Alert type="error" showIcon message={error} className="p5-mb" />}
+    {error && <Alert type="error" showIcon message={biError(error, "报表数据暂未接入")} className="p5-mb" />}
     <div className="p5-stack">
       <div className="p5-grid2">
         <label>数据集名称<Input value={d.name} maxLength={128} onChange={e => setD({ ...d, name: e.target.value })} /></label>
@@ -222,7 +223,7 @@ function DatasetView({ dataset, onClose }: { dataset: Row; onClose: () => void }
       <span className="p5-muted">{applied.length ? "已应用 " + applied.length + " 个筛选条件，" : ""}共 {num(data.data?.preview.total ?? 0)} 条</span>
       <Radio.Group value={mode} onChange={e => setMode(e.target.value)} optionType="button" options={[{ value: "TABLE", label: "明细表" }, { value: "BAR", label: "柱状图" }, { value: "LINE", label: "折线图" }, { value: "PIE", label: "饼图" }]} />
     </div>
-    {data.error && <Alert type="error" showIcon message={data.error} className="p5-mb" />}
+    {data.error && <Alert type="error" showIcon message={biError(data.error, "报表数据暂未接入")} className="p5-mb" />}
     {mode === "TABLE" ? <>
       {data.data?.preview.truncated && <div className="p5-muted p5-mb">预览显示前 100 条，导出包含全部筛选结果。</div>}
       <DataView data={data.data?.preview} loading={data.loading} />

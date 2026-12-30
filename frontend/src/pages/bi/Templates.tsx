@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Upload } from "antd";
 import { api } from "../../api/client";
-import { Act, Actions, all, Confirm, download, paginate, Status, time, upload, useAct, useLoad, useUser } from "./common";
+import { Act, Actions, all, Confirm, download, paginate, Status, time, upload, useLoad, useUser } from "./common";
 import type { Row } from "./common";
-import Canvas, { DATA_WIDGETS, WIDGET_TYPES } from "./Canvas";
+import Canvas, { DATA_WIDGETS, WIDGET_TYPES, biError, useBiAct as useAct } from "./Canvas";
 
 const TS: Record<string, string> = { DRAFT: "草稿", PUBLISHED: "已发布", DISABLED: "已停用" };
 const SS: Record<string, string> = { UNBOUND: "待绑定", READY: "可投放", DISABLED: "已停用" };
@@ -37,7 +37,7 @@ export default function Templates() {
       }}><Button>导入模板</Button></Upload>}
       {admin && <Button type="primary" onClick={() => setEditor({ name: "", width: 1920, height: 1080, category: "算力运行", background: { color: "#0b1728" }, widgets: [] })}>新建模板</Button>}
     </div>
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && <Alert type="error" showIcon message={biError(list.error, "模板数据暂未接入")} />}
     <Table<Row> rowKey="template_id" size="middle" loading={list.loading} dataSource={(list.data?.templates || []).filter(t => filter(t.name))} pagination={paginate()} tableLayout="fixed" scroll={{ x: 1025 }} columns={[
       { title: "模板名称", dataIndex: "name", width: 150 },
       { title: "分类", dataIndex: "category", width: 85 },
@@ -108,7 +108,7 @@ function Preview({ view, onClose }: { view: Row; onClose: () => void }) {
   const data = useWidgetData(view.doc, !!view.template && admin);
   const screen = useLoad<Row>(() => view.screen_id ? api.get("/vis/screens/" + view.screen_id + "/data") : Promise.resolve({ widgets: {} }), [view.screen_id]);
   return <Drawer open title={view.title} width="85%" onClose={onClose} destroyOnClose>
-    {screen.error && <Alert type="error" message={screen.error} />}
+    {screen.error && <Alert type="error" message={biError(screen.error, "大屏数据暂未接入")} />}
     <div className="p5-preview"><Canvas doc={view.doc} data={view.screen_id ? screen.data?.widgets || {} : data} /></div>
   </Drawer>;
 }
@@ -219,7 +219,7 @@ function TemplateEditor({ initial, onClose, onSaved }: { initial: Row; onClose: 
       <span className="p5-spacer" />
       <Select aria-label="添加组件" placeholder="添加组件" value={null} style={{ width: 150 }} options={Object.entries(WIDGET_TYPES).map(([value, label]) => ({ value, label }))} onChange={add} />
     </div>
-    {(sourceData.error || assets.error) && <Alert type="error" showIcon message={sourceData.error || assets.error} />}
+    {(sourceData.error || assets.error) && <Alert type="error" showIcon message={biError(sourceData.error || assets.error, "数据源或素材暂未接入")} />}
     <div className="p5-editor">
       <aside className="p5-layers">
         <div className="p5-subhead">组件列表</div>
@@ -253,7 +253,7 @@ function Rebind({ screen, onClose }: { screen: Row; onClose: () => void }) {
     await api.put("/vis/bindings", { ...binding, params: binding?.params || {}, owner_type: "SCREEN", owner_id: screen.screen_id, component_id: active.component_id, row_version: current.data!.row_version });
     setBinding(null); setSelected(""); await current.reload();
   }, "数据源已绑定"), 0)}>保存绑定</Button></>}>
-    {current.error && <Alert type="error" message={current.error} />}
+    {current.error && <Alert type="error" message={biError(current.error, "大屏数据暂未接入")} />}
     {active ? <div className="p5-stack"><label>待绑定组件<Select style={{ width: "100%" }} value={active.component_id} options={pending.map(w => ({ value: w.component_id, label: w.style?.title || WIDGET_TYPES[w.type] }))} onChange={v => { setSelected(v); setBinding(null); }} /></label>
       <BindingEditor key={active.component_id} binding={binding} onChange={setBinding} sourceData={sourceData.data} /></div> : <div className="p5-empty">全部组件已绑定数据源</div>}
   </Modal>;
