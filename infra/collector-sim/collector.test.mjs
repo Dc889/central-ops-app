@@ -63,6 +63,71 @@ function point(batch, host, card, metric = 'sim_card_temp') {
   return batch.points.find((p) => p.ci_id === host && p.slot_no === card && p.metric_code === metric);
 }
 
+test('TEMP-1..6 时间剧本：线性升温、保持、回落清除及多卡隔离', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start();
+  const host_id = 'HOST000004';
+  const body = { host_id, card_no: 2, ramp_from: 60, ramp_to: 96, ramp_sec: 60 };
+  assert.equal((await control(c, '/control/temp', body)).status, 200);
+  const status = await fetch(c.controlUrl + '/control/status').then(r => r.json());
+  const start = status.ramps[0].startMs;
+  const temp = (ms, card = 2) => c.snapshot(ms).hosts.find(h => h.host_id === host_id).cards.find(c => c.card_no === card).sim_card_temp;
+  assert.equal(temp(start - 1000), 60);
+  assert.equal(temp(start + 30000), 78);
+  assert.equal(temp(start + 60000), 96);
+  assert.equal(temp(start + 90000), 96);
+  assert.equal(temp(start + 30000, 1), 60);
+  assert.equal((await control(c, '/control/temp', { host_id, card_no: 1, temperature: 88 })).status, 200);
+  assert.equal((await control(c, '/control/temp', { ...body, ramp_from: 96, ramp_to: 60 })).status, 200);
+  const cooling = await fetch(c.controlUrl + '/control/status').then(r => r.json());
+  assert.equal(temp(cooling.ramps[0].startMs + 30000), 78);
+  assert.equal(temp(cooling.ramps[0].startMs + 60000), 60);
+  assert.equal(temp(Date.now(), 1), 88);
+  const done = await fetch(c.controlUrl + '/control/status').then(r => r.json());
+  assert.deepEqual(done.ramps, []);
+  assert.equal(done.overrides[host_id + ':2'], undefined);
+});
+
+test('时间剧本拒绝无效参数且保持原曲线，复位和重启清空曲线', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start();
+  const body = { host_id: 'HOST000004', card_no: 2, ramp_from: 60, ramp_to: 92, ramp_sec: 60 };
+  await control(c, '/control/temp', body);
+  for (const extra of [{ ramp_sec: 0 }, { ramp_to: 151 }, { ramp_from: null }, { ramp_from: undefined }, { temperature: 80 }, { reset: true }, { ramp_sec: '60' }]) {
+    assert.equal((await control(c, '/control/temp', { ...body, ...extra })).status, 422);
+  }
+  assert.equal(c.health().ramps.length, 1);
+  await control(c, '/control/temp', { host_id: body.host_id, reset: true });
+  assert.deepEqual(c.health().ramps, []);
+  await control(c, '/control/temp', body);
+  await control(c, '/control/pause', { reset: true });
+  assert.deepEqual(c.health().ramps, []);
+  await control(c, '/control/resume', {});
+  await control(c, '/control/temp', body);
+  await control(c, '/control/resume', { reset_epoch: 2 });
+  assert.deepEqual(c.health().ramps, []);
+  await control(c, '/control/temp', body);
+  await c.stop();
+  const restarted = await f.start();
+  assert.deepEqual(restarted.health().ramps, []);
+});
+
+test('不同主机和卡槽的曲线独立，瞬时覆写和 COOL 仅清除指定卡', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start();
+  for (const [host_id, card_no] of [['HOST000004', 1], ['HOST000004', 2], ['HOST000005', 2]]) {
+    assert.equal((await control(c, '/control/temp', { host_id, card_no, ramp_from: 60, ramp_to: 92, ramp_sec: 60 })).status, 200);
+  }
+  assert.equal(c.health().ramps.length, 3);
+  await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 1, temperature: 88 });
+  assert.equal(c.health().ramps.length, 2);
+  await control(c, '/control/temp', { ci_id: 'HOST000004', slot_no: 2, op: 'COOL', scenario: 'TEMP-2' });
+  assert.deepEqual(c.health().ramps.map(r => [r.host_id, r.card_no]), [['HOST000005', 2]]);
+  await c.cycle();
+  assert.equal(point(f.received.at(-1).body, 'HOST000004', 1).value, 88);
+  assert.equal(point(f.received.at(-1).body, 'HOST000004', 2).value, 60);
+});
+
 test('默认清单包含 19 台主机、124 张卡及故事线主机全部指标', async (t) => {
   const expected = [
     'HOST000001', 'HOST000002', 'HOST000003', 'HOST000004', 'HOST000005', 'HOST000006', 'HOST000007',
