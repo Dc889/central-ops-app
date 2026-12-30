@@ -62,6 +62,15 @@ class AccessGuardTest {
         verify(audits).denied(any(), eq("ACCESS"), eq("/api/v1/users"), eq("FORBIDDEN"), anyMap(), any());
     }
 
+    @Test
+    void spaceReadAllowsOpsAndSecRejectsDesk() {
+        assertDoesNotThrow(() -> guard.requireSpaceRead(user("R1")));
+        assertDoesNotThrow(() -> guard.requireSpaceRead(user("R4")));
+        assertDoesNotThrow(() -> guard.requireSpaceRead(user("R6")));
+        ApiException ex = assertThrows(ApiException.class, () -> guard.requireSpaceRead(user("R5")));
+        assertEquals(ErrorCode.FORBIDDEN, ex.code());
+    }
+
     private static UserPrincipal user(String role) {
         return new UserPrincipal("s", "u", "p", "n", List.of(role), false, 0, 1);
     }

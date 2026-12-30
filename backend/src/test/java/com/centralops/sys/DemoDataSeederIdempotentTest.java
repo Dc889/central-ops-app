@@ -37,6 +37,8 @@ class DemoDataSeederIdempotentTest {
         assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_role") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("cmdb_relation") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("P000100") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_space") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("SPACE-001") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().noneMatch(s -> s.contains("COUNT(*) FROM ops.sys_role")), "must not short-circuit on existing roles");
     }
 }

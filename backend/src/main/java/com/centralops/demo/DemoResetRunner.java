@@ -75,10 +75,24 @@ public class DemoResetRunner {
      * 审计历史保留。完整基线快照恢复留待后续批次。
      */
     private void stepRestoreData(int resetEpoch) {
+        // 演示用户组清空，与 mock 复位后 groups=[] 对齐。
+        OffsetDateTime now = OffsetDateTime.now(TZ);
+        jdbc.update(
+                """
+                UPDATE ops.sys_group
+                SET deleted = true, deleted_at = ?, updated_at = ?, row_version = row_version + 1
+                WHERE deleted = false
+                """,
+                now,
+                now);
+        jdbc.update("DELETE FROM ops.sys_group_member");
+
         List<String> tables = List.of(
                 "ops.sys_role",
                 "ops.sys_user",
                 "ops.sys_user_role",
+                "ops.sys_space",
+                "ops.sys_space_member",
                 "ops.cmdb_company",
                 "ops.cmdb_func_group",
                 "ops.cmdb_org",

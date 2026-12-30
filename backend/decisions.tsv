@@ -13,3 +13,4 @@ ts	phase	decision	why	evidence	result
 2026-12-30T01:40:00.000Z	audit	AccessGuard 越权调用 AuditService.denied	C05 拒绝调用需落审计	RequestContextHolder 取当前请求	P1F-09 通过
 2026-12-30T01:40:00.000Z	p1-c	/gw 凭证校验转发至 /open/hosts	verify-p1-full P1F-10	GatewayProxy + OpenHostsController	默认 mock-verifier 凭证
 2026-12-30T01:50:00.000Z	p1-c	reset/status 不走进度通配；内部令牌 SecureRandom	审查：业务会话 401、伪造头绕过	AuthInterceptor + GatewayInternalToken	业务会话 403、伪造 1 拒绝
+2026-12-30T02:10:00.000Z	p1-b	合入 P1-C 后补齐字典/空间/用户组	verify:p1:full P1F-03/04/08	Dict/Space/Group Controllers + SPACE-001 种子	全量 P1 联测目标

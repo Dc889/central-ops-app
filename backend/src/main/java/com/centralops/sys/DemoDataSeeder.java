@@ -45,6 +45,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         seedConfigurationItems();
         seedRelations();
         seedPendingPerson();
+        seedSpaces();
         seedDemoControl();
         LOG.info("P1 demo seed data ready");
     }
@@ -354,6 +355,25 @@ public class DemoDataSeeder implements ApplicationRunner {
                 ON CONFLICT (person_id) DO NOTHING
                 """,
                 EPOCH);
+    }
+
+    private void seedSpaces() {
+        jdbc.update(
+                """
+                INSERT INTO ops.sys_space (space_id, space_name, reset_epoch)
+                VALUES ('SPACE-001', '平台默认空间', ?)
+                ON CONFLICT (space_id) DO NOTHING
+                """,
+                EPOCH);
+        for (String userId : List.of("admin01", "ops01", "sec01")) {
+            jdbc.update(
+                    """
+                    INSERT INTO ops.sys_space_member (space_id, user_id, reset_epoch)
+                    VALUES ('SPACE-001', ?, ?)
+                    ON CONFLICT (space_id, user_id) DO NOTHING
+                    """,
+                    userId, EPOCH);
+        }
     }
 
     private void seedDemoControl() {

@@ -43,6 +43,10 @@ public class AccessGuard {
         requireRoles(user, "R1", "R6");
     }
 
+    public void requireSpaceRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
     public void requireNonGuest(UserPrincipal user) {
         if (!user.hasAnyRole("R1", "R2", "R3", "R4", "R5", "R6", "R7")) {
             deny(user, "ACCESS", null, "FORBIDDEN", "R1", "R2", "R3", "R4", "R5", "R6", "R7");

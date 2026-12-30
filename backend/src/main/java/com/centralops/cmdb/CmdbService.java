@@ -1011,16 +1011,23 @@ public class CmdbService {
                 ? stringOrNull(body.get("device_model"))
                 : (String) host.get("device_model");
         String os = body.containsKey("os") ? stringOrNull(body.get("os")) : (String) host.get("os");
-        if (runStatus == null || !RUN_STATUS.contains(runStatus) || deviceModel == null || os == null) {
+        String hostname = body.containsKey("hostname")
+                ? stringOrNull(body.get("hostname"))
+                : body.containsKey("ci_name")
+                        ? stringOrNull(body.get("ci_name"))
+                        : (String) host.get("hostname");
+        if (runStatus == null || !RUN_STATUS.contains(runStatus) || deviceModel == null || os == null
+                || hostname == null || hostname.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED);
         }
         jdbc.update(
                 """
                 UPDATE ops.cmdb_host
-                SET run_status = ?, device_model = ?, os = ?, updated_at = ?, updated_by = ?, row_version = row_version + 1
+                SET hostname = ?, run_status = ?, device_model = ?, os = ?,
+                    updated_at = ?, updated_by = ?, row_version = row_version + 1
                 WHERE ci_id = ? AND deleted = false
                 """,
-                runStatus, deviceModel, os, now, operatorId, ciId);
+                hostname, runStatus, deviceModel, os, now, operatorId, ciId);
     }
 
     private void updateNetdevFields(String ciId, Map<String, Object> body, String operatorId, OffsetDateTime now) {
