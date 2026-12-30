@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, ConfigProvider, DatePicker, Drawer, Form, Input, InputNumber, Select, Space, Spin, Table, theme } from "antd";
 import { createPortal } from "react-dom";
-import { api, describeError } from "../../api/client";
+import { api } from "../../api/client";
+import { runtimeError } from "../workbench/runtimeError";
 import ExistingCockpit from "../workbench/Cockpit";
 import { Act, Actions, all, Confirm, opts, paginate, Status, time, useAct, useLoad, useUser } from "./common";
 import type { Row } from "./common";
@@ -18,25 +19,25 @@ export default function Cockpits() {
   const [grantId, setGrantId] = useState<string | null>(null);
   const [play, setPlay] = useState<string | null>(null);
   const [manage, setManage] = useState(false);
-  const { run } = useAct();
+  const { run } = useAct(runtimeError);
   const list = useLoad(async () => {
     if (guest) return { playable: [] as Row[], managed: [] as Row[], screens: [] as Row[], subjects: { users: [], groups: [], businesses: [] } as Row };
     const playable = await api.get<Row[]>("/play/cockpits");
     if (!admin) return { playable, managed: [] as Row[], screens: [] as Row[], subjects: { users: [], groups: [], businesses: [] } as Row };
     const [managed, screens, subjects] = await Promise.all([all("/vis/cockpits"), all("/vis/screens"), api.get<Row>("/vis/play-subjects")]);
     return { playable, managed, screens, subjects };
-  }, [admin, guest]);
+  }, [admin, guest], runtimeError);
   const rows = admin ? list.data?.managed || [] : list.data?.playable || [];
   const allowed = new Set((list.data?.playable || []).map(k => k.cockpit_id));
   const grant = list.data?.managed.find(k => k.cockpit_id === grantId);
-  return <div className="p5-panel">
+  return <div className="p5-panel p5-cockpit-home">
     <div className="p5-toolbar">
       {admin && <Button type="primary" onClick={() => setEdit({})}>新建演示舱</Button>}
       {admin && <Button onClick={() => setManage(v => !v)}>{manage ? "收起演示舱配置" : "展开演示舱配置"}</Button>}
       <span className="p5-spacer" />
       <Button onClick={() => void list.reload()}>刷新列表</Button>
     </div>
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && list.error !== "运行数据暂未接入" && <Alert type="info" showIcon message={list.error} />}
     {(manage || !admin) ? <Table<Row> className="p5-mb" rowKey="cockpit_id" size="middle" loading={list.loading} dataSource={rows} pagination={paginate()} columns={[
       { title: "演示舱名称", dataIndex: "name" },
       { title: "显示布局", dataIndex: "layout", render: v => LAYOUTS[v] || v },
@@ -53,7 +54,7 @@ export default function Cockpits() {
       <strong>{k.name}</strong><span>{LAYOUTS[k.layout]}</span><span>{k.items?.length ?? k.screen_count} 块大屏</span>
       {allowed.has(k.cockpit_id) && <Act onClick={() => setPlay(k.cockpit_id)}>进入演示舱</Act>}
     </div>)}</div>}
-    <ExistingCockpit />
+    {!(manage && admin) && <ExistingCockpit />}
     {edit && list.data && <CockpitEditor initial={edit} screens={list.data.screens} subjects={list.data.subjects} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void list.reload(); }} />}
     {grant && list.data && <GrantDrawer cockpit={grant} subjects={list.data.subjects} onClose={() => setGrantId(null)} reload={list.reload} />}
     {play && <Player id={play} onClose={() => { setPlay(null); void list.reload(); }} />}
@@ -62,7 +63,7 @@ export default function Cockpits() {
 
 function CockpitEditor({ initial, screens, subjects, onClose, onSaved }: { initial: Row; screens: Row[]; subjects: Row; onClose: () => void; onSaved: () => void }) {
   const [form] = Form.useForm();
-  const { run, busy } = useAct();
+  const { run, busy } = useAct(runtimeError);
   const { uid } = useUser();
   const active = (initial.grants || []).filter((g: Row) => g.status === "ACTIVE");
   const initialValues = {
@@ -111,7 +112,7 @@ function CockpitEditor({ initial, screens, subjects, onClose, onSaved }: { initi
 
 function GrantDrawer({ cockpit, subjects, onClose, reload }: { cockpit: Row; subjects: Row; onClose: () => void; reload: () => Promise<void> }) {
   const [form] = Form.useForm();
-  const { run, busy } = useAct();
+  const { run, busy } = useAct(runtimeError);
   return <Drawer open width={680} title={"查看授权 - " + cockpit.name} onClose={onClose}>
     <Table<Row> size="small" rowKey="grant_id" pagination={false} dataSource={cockpit.grants} columns={[
       { title: "授权对象", dataIndex: "subject_name" },
@@ -150,7 +151,7 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
 
   useEffect(() => {
     let live = true;
-    api.post<Row>("/play/cockpits/" + id + "/open", {}).then(c => { if (live) setCockpit(c); }).catch(e => { if (live) setError(describeError(e)); });
+    api.post<Row>("/play/cockpits/" + id + "/open", {}).then(c => { if (live) setCockpit(c); }).catch(e => { if (live) setError(runtimeError(e)); });
     return () => { live = false; };
   }, [id]);
 
@@ -167,8 +168,8 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
     void Promise.all(components.map(async cid => {
       try { return [cid, await api.post("/play/query", { cockpit_id: id, component_id: cid })]; }
       catch (e: any) {
-        if (e?.status === 403 && live) { setError(describeError(e)); setCockpit(null); }
-        return [cid, { error: describeError(e) }];
+        if (e?.status === 403 && live) { setError(runtimeError(e)); setCockpit(null); }
+        return [cid, { error: runtimeError(e) }];
       }
     })).then(entries => { if (live) setData(d => ({ ...d, ...Object.fromEntries(entries) })); });
     return () => { live = false; };
@@ -178,7 +179,7 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
     const t = setInterval(() => setRefresh(v => v + 1), 15000);
     const clock = setInterval(() => setNow(new Date()), 1000);
     const beat = setInterval(() => {
-      api.post("/play/cockpits/" + id + "/heartbeat", {}).catch(e => { setError(describeError(e)); setCockpit(null); });
+      api.post("/play/cockpits/" + id + "/heartbeat", {}).catch(e => { setError(runtimeError(e)); setCockpit(null); });
     }, 10000);
     return () => { clearInterval(t); clearInterval(clock); clearInterval(beat); };
   }, [id]);

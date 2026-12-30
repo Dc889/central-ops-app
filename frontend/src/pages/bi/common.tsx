@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { App, Button, Popconfirm, Space, Table } from "antd";
 import { api, ApiError, currentResetEpoch, describeError } from "../../api/client";
@@ -6,6 +6,7 @@ import { useAuth } from "../../auth/AuthContext";
 
 // 各工作台共用的数据请求与展示组件。
 export type Row = Record<string, any>;
+export const ErrorFormatter = createContext(describeError);
 
 export function useUser() {
   const { state } = useAuth();
@@ -81,7 +82,8 @@ export function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], formatError?: (error: unknown) => string) {
+  const contextFormatter = useContext(ErrorFormatter);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -95,7 +97,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
       const d = await ref.current();
       if (n === seq.current) { setData(d); setError(""); }
     } catch (e) {
-      if (n === seq.current) setError(describeError(e));
+      if (n === seq.current) setError((formatError ?? contextFormatter)(e));
     } finally {
       if (n === seq.current) setLoading(false);
     }
@@ -104,7 +106,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { data, error, loading, reload: load };
 }
 
-export function useAct() {
+export function useAct(formatError?: (error: unknown) => string) {
+  const contextFormatter = useContext(ErrorFormatter);
   const { message } = App.useApp();
   const [busy, setBusy] = useState(false);
   const run = async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
@@ -120,7 +123,7 @@ export function useAct() {
         const refs = (e.data as any)?.references;
         if (Array.isArray(refs) && refs.length) text += "：" + refs.map((r: any) => r.name).join("、");
       }
-      message.error(text);
+      message.error(formatError ? formatError(e) : contextFormatter !== describeError ? contextFormatter(e) : text);
       return undefined;
     } finally { setBusy(false); }
   };

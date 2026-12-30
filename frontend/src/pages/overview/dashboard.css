@@ -45,3 +45,27 @@
 .ops-overview meter::-webkit-meter-bar{background:#e5ebf1;border:0;border-radius:0}
 .ops-overview meter::-webkit-meter-optimum-value{background:#497eac}
 @media(max-width:1000px){.cockpit-charts,.cockpit-bottom,.overview-columns{grid-template-columns:1fr}.node-matrix{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}}
+
+.cockpit{min-height:calc(100vh - 260px);box-sizing:border-box}
+.cockpit-empty{display:flex;align-items:center;justify-content:center;gap:20px;min-height:140px;color:#c0d2e4}
+.cockpit-empty-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:14px 0}
+.cockpit-empty-metrics section{border-bottom:1px solid #29435b;padding:16px}
+.cockpit-empty-metrics span{display:block;text-align:right;font-size:30px;color:#adc4db}
+.cockpit-empty-charts>section{min-height:190px}
+.p5-panel.p5-cockpit-home{background:#071426;color:#dfeaf7;border-color:#29435b;border-radius:0}
+.p5-cockpit-home>.p5-toolbar button{background:#18334e;color:#dfeaf7;border-color:#4a7598}
+.p5-cockpit-home>.p5-toolbar button.ant-btn-primary{background:#245c91}
+.p5-cockpit-home>.ant-alert{background:#10233b;border-color:#29435b}
+.p5-cockpit-home>.ant-alert .ant-alert-message{color:#dfeaf7}
+
+.app-content:has(.p5-cockpit-home){background:#071426}
+.app-content:has(.p5-cockpit-home) .page-title{color:#f2f8ff}
+.app-content:has(.p5-cockpit-home) .workbench-tabs{background:#0c1e33;border-color:#29435b}
+.app-content:has(.p5-cockpit-home) .workbench-tabs .ant-tabs-tab{color:#adc4db}
+.app-content:has(.p5-cockpit-home) .workbench-tabs .ant-tabs-tab-active .ant-tabs-tab-btn{color:#f2f8ff}
+.app-content:has(.p5-cockpit-home) .workbench-tabs .ant-tabs-nav::before{border-color:#29435b}
+.p5-cockpit-home .p5-cockpit-list>div{background:#0c1e33;border-color:#29435b;color:#dfeaf7}
+.p5-cockpit-home .p5-cockpit-list span{color:#adc4db}
+.p5-cockpit-home .ant-table,.p5-cockpit-home .ant-table-thead>tr>th,.p5-cockpit-home .ant-table-tbody>tr>td{background:#0c1e33;color:#dfeaf7;border-color:#29435b}
+.p5-cockpit-home .ant-empty-description{color:#adc4db}
+.p5-cockpit-home .ant-pagination,.p5-cockpit-home .ant-pagination *{color:#dfeaf7}

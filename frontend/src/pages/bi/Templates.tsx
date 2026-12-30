@@ -1,3 +1,4 @@
+import { runtimeError } from "../workbench/runtimeError";
 import { useEffect, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Upload } from "antd";
 import { api } from "../../api/client";
@@ -97,7 +98,7 @@ function useWidgetData(doc: Row, enabled = true) {
     void Promise.all(entries.map(async ([id, b]) => {
       if (!b) return [id, { error: "待绑定数据源" }];
       try { return [id, await api.post("/vis/query/widget-try", { source_id: b.source_id, query: b.query, params: b.params || {} })]; }
-      catch (e: any) { return [id, { error: e?.errors?.[0]?.msg || e?.message || "取数失败" }]; }
+      catch (e: any) { return [id, { error: runtimeError(e) }]; }
     })).then(r => { if (live) setData(Object.fromEntries(r)); });
     return () => { live = false; };
   }, [key, enabled]);
