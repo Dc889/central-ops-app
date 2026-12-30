@@ -142,6 +142,25 @@ export function createCollector(options = {}) {
     throw new Error('COLLECTOR_HOSTS 取值无效');
   }
   const hostIds = [...new Set(hosts)];
+  const inventory = new Map(hostIds.map(host => [host, options.cards?.[host] ?? (options.cmdbInventory ? [] :
+    [1, 2, 3, 4].map(slot_no => ({ slot_no, card_id: host + '-' + slot_no })))]));
+  let inventoryAt = 0;
+  const slots = host => inventory.get(host).map(card => card.slot_no);
+  const temperature = (host, slot) => overrides.get(host + ':' + slot) ??
+    (/^HOST0001(?:0[1-9]|1[0-2])$/.test(host) ? round(58 + slot + Math.sin(sequence / 4 + slot)) : BASE_TEMP);
+  async function refreshInventory() {
+    if (!options.cmdbInventory || Date.now() - inventoryAt < 30000) return;
+    const rows = await Promise.all(hostIds.map(async host => {
+      const url = new URL('/api/v1/cmdb/cis/' + encodeURIComponent(host), target);
+      const response = await request(url);
+      const cards = response.json?.data?.cards;
+      if (!ok(response) || !Array.isArray(cards)) throw new Error('无法读取主机卡槽 ' + host);
+      const registered = cards.filter(c => Number.isInteger(c.slot_no) && c.slot_no >= 1 && c.slot_no <= 8 && c.card_id);
+      return [host, registered.sort((a,b) => a.slot_no - b.slot_no)];
+    }));
+    for (const [host, cards] of rows) inventory.set(host, cards);
+    inventoryAt = Date.now();
+  }
   const timeoutMs = integer(options.timeoutMs ?? 3000, 'COLLECTOR_TIMEOUT_MS', 10, 4500);
   const retryBaseMs = integer(options.retryBaseMs ?? 1000, 'COLLECTOR_RETRY_BASE_MS', 1, 60000);
   const retryMaxMs = Math.max(retryBaseMs, integer(options.retryMaxMs ?? 30000, 'COLLECTOR_RETRY_MAX_MS', 1, 300000));
@@ -218,6 +237,7 @@ export function createCollector(options = {}) {
     if (next === epoch) return;
     clearPending();
     overrides.clear();
+    inventoryAt = 0;
     epoch = next;
     restoreConfiguredTasks();
     clearFailures();
@@ -239,6 +259,7 @@ export function createCollector(options = {}) {
     return new Promise((resolve) => {
       const data = body == null ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
       const headers = { Accept: 'application/json' };
+      if (options.cmdbCookie && url.pathname.startsWith('/api/v1/cmdb/')) headers.Cookie = options.cmdbCookie;
       if (token) headers.Authorization = 'Bearer ' + token;
       if (method === 'POST') {
         headers['Content-Type'] = 'application/json';
@@ -397,15 +418,15 @@ export function createCollector(options = {}) {
       host_id: host,
       ci_id: host,
       system: { ...system },
-      cards: [1, 2, 3, 4].map((card) => {
+      cards: inventory.get(host).map(({ slot_no: card, card_id }) => {
         const util = 42 + hi * 3 + card * 2 + Math.sin(sequence / 5 + hi * 0.7 + card * 0.9) * 8;
         return {
           card_no: card,
           slot_no: card,
-          card_id: host + '-' + card,
-          sim_card_temp: overrides.get(host + ':' + card) ?? BASE_TEMP,
-          sim_card_util: round(util),
-          sim_card_mem: round(35 + hi * 2 + card * 3 + Math.sin(sequence / 7 + hi + card) * 4),
+          card_id,
+          sim_card_temp: temperature(host, card),
+          sim_card_util: round(Math.min(100, util)),
+          sim_card_mem: round(Math.min(100, 35 + hi * 2 + card * 3 + Math.sin(sequence / 7 + hi + card) * 4)),
           sim_card_power: round(120 + util * 2.2),
         };
       }),
@@ -535,6 +556,8 @@ export function createCollector(options = {}) {
   async function executeCycle() {
     try {
       if (paused || !running || Date.now() < nextAttemptAt) return;
+      await refreshInventory();
+      if (halted()) return;
       dispatchError = false;
       if (mode === 'dispatch') {
         const before = failures;
@@ -587,12 +610,12 @@ export function createCollector(options = {}) {
         task_id: t.task_id, ci_id: t.ci_id, dispatch_batch: t.dispatch_batch,
       })) : [],
       hosts: Object.fromEntries(hostIds.map((h) => [h, {
-        temperature_overrides: Object.fromEntries([1, 2, 3, 4]
+        temperature_overrides: Object.fromEntries(slots(h)
           .filter((c) => overrides.has(h + ':' + c))
           .map((c) => [String(c), overrides.get(h + ':' + c)])),
-        cards: [1, 2, 3, 4].map((c) => ({
+        cards: slots(h).map((c) => ({
           card_no: c,
-          temperature: overrides.get(h + ':' + c) ?? BASE_TEMP,
+          temperature: temperature(h, c),
           overridden: overrides.has(h + ':' + c),
         })),
       }])),
@@ -616,16 +639,17 @@ export function createCollector(options = {}) {
     if (body.reset === true && body.op === 'HEAT') throw invalid('reset 与 op 冲突');
     if (reset && values.length) throw invalid('复温时不能同时指定温度');
     if (host !== undefined && !hostIds.includes(host)) throw new HttpError(404, 'NOT_FOUND', '主机不存在');
-    if (card !== undefined && (!Number.isInteger(card) || card < 1 || card > 4)) throw invalid('card_no 必须为 1 至 4 的整数');
+    if (card !== undefined && (!Number.isInteger(card) || card < 1 || card > 8 || (host && !slots(host).includes(card)))) throw invalid('卡槽未登记');
 
     if (reset) {
       if (host === undefined && card !== undefined) throw invalid('指定 card_no 时必须提供 host_id');
       for (const h of host === undefined ? hostIds : [host]) {
-        for (const c of card === undefined ? [1, 2, 3, 4] : [card]) overrides.delete(h + ':' + c);
+        for (const c of card === undefined ? slots(h) : [card]) overrides.delete(h + ':' + c);
       }
     } else {
       if (host === undefined) throw invalid('缺少 host_id');
       card ??= 2;
+      if (!slots(host).includes(card)) throw invalid('卡槽未登记');
       const value = values.length ? body[values[0]] : 92;
       if (typeof value !== 'number' || !Number.isFinite(value) || value < -40 || value > 150) {
         throw invalid('温度必须为 -40 至 150 之间的数值');
@@ -784,7 +808,7 @@ export function createCollector(options = {}) {
   }
 
   return {
-    start, stop, cycle, health,
+    start, stop, cycle, health, snapshot,
     get controlUrl() { return 'http://127.0.0.1:' + server.address().port; },
   };
 }
@@ -804,6 +828,8 @@ export function optionsFromEnv(argv = process.argv.slice(2), env = process.env) 
   if (!isObject(config)) throw new Error('COLLECTOR_CONFIG 必须为 JSON 对象');
   return {
     help: values.help,
+    cmdbInventory: true,
+    cmdbCookie: env.COLLECTOR_CMDB_COOKIE,
     target: values.target ?? env.COLLECTOR_TARGET ?? 'http://127.0.0.1:8080',
     mode: values.mode ?? env.COLLECTOR_MODE ?? 'direct',
     intervalMs: values.interval ?? env.INTERVAL_MS ?? 2000,

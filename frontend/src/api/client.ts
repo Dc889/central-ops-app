@@ -1,7 +1,7 @@
 // 统一调用层：响应体按接口契约 1.3，{ code, message, data, errors, request_id, server_time }。
 export interface ApiErrorItem { code: string; field: string; msg: string }
 export interface Envelope<T> {
-  code: string;
+  code: string | 0;
   message: string;
   data: T;
   errors: ApiErrorItem[];
@@ -91,8 +91,8 @@ async function request<T>(method: Method, path: string, opts: { query?: Query; b
   recordEpoch(res);
   const env = (await res.json()) as Envelope<T>;
   recordEpoch(res, env);
-  if (!res.ok || env.code !== "OK") {
-    throw new ApiError(res.status, env.code, env.message, env.errors ?? []);
+  if (!res.ok || (env.code !== "OK" && env.code !== 0)) {
+    throw new ApiError(res.status, String(env.code), env.message, env.errors ?? []);
   }
   return env.data;
 }

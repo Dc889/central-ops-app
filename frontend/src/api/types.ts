@@ -28,6 +28,9 @@ export interface Biz {
 // API-M02-004 配置项列表
 export type CiType = "HOST" | "NETDEV" | "SERVICE";
 export interface CiItem {
+  cluster_id?: string;
+  cluster_name?: string;
+  module_id?: string;
   ci_id: string;
   ci_type: CiType;
   ci_name: string;

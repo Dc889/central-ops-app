@@ -58,6 +58,13 @@ const HOSTS = [
   ["HOST000011", "gpu-d02", "N1", "BIZ-004", "ONLINE", "陈启明"],
   ["HOST000012", "gpu-d03", "N1", "BIZ-004", "ONLINE", null],
 ];
+const demoClusters = ["推理集群", "训练集群", "验证集群"];
+for (let n = 0; n < 12; n++) {
+  HOSTS.push(["HOST000" + (101 + n), "compute-" + (101 + n), "G2", "BIZ-001", "ONLINE", null]);
+}
+const cardsByHost = Object.fromEntries(HOSTS.map(([id], index) => [id,
+  Array.from({length:index < 12 ? 4 : 8}, (_, i) => ({card_id:id + "-" + (i+1),slot_no:i+1,health_status:"HEALTHY"}))
+]));
 const NETDEVS = [
   ["NET000001", "sw-core-01", "10.10.0.1", "BIZ-002", "陈启明"],
   ["NET000002", "sw-core-02", "10.10.0.2", "BIZ-001", null],
@@ -76,6 +83,7 @@ const SERVICES = [
 
 const CIS = [
   ...HOSTS.map(([ci_id, ci_name, device_model, biz_id, run_status, primary_maintainer], i) => ({
+    ...(i >= 12 ? {cluster_id:"DEMO-C" + (1 + Math.floor((i-12)/4)),cluster_name:demoClusters[Math.floor((i-12)/4)]} : {}),
     ci_id, ci_type: "HOST", ci_name, ip: "10.10.8." + (19 + i), biz_id, biz_name: bizName(biz_id),
     device_model, run_status, primary_maintainer,
     updated_at: "2026-12-2" + (i % 8 + 1) + "T10:" + String(10 + i).padStart(2, "0") + ":00.000+08:00",
@@ -95,7 +103,7 @@ const CIS = [
 const sessions = new Map(); // sid -> user_id
 const p4 = createP4Handler({ store: createP4Store(), nowIso });
 const p2 = createP2Handler({
-  store: createP2Store(), hosts: HOSTS, biz: BIZ, users: USERS, nowIso,
+  store: createP2Store(), hosts: HOSTS, cardsByHost, biz: BIZ, users: USERS, nowIso,
   paginate: (list, q, fields, pk) => paginate(list, q, fields, pk),
 });
 
@@ -227,7 +235,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const send = (code, data, errors, headers = {}, message) => {
     res.writeHead(STATUS[code] || 500, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": requestId, "X-Reset-Epoch": String(p1.epoch()), ...headers });
-    res.end(JSON.stringify(envelope(code, message || MESSAGE[code] || code, data, errors, requestId)));
+    res.end(JSON.stringify(envelope(p === "/api/v1/mon/cards/latest" && code === "OK" ? 0 : code, message || MESSAGE[code] || code, data, errors, requestId)));
   };
   const p = url.pathname;
   const q = url.searchParams;
@@ -352,7 +360,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && m) {
     const ci = CIS.find((c) => c.ci_id === decodeURIComponent(m[1]));
     if (!ci) return send("NOT_FOUND");
-    return send("OK", { ci: strip(ci), detail: {}, cards: [], ports: [], maintainers: ci.primary_maintainer ? [{ name: ci.primary_maintainer, role: "PRIMARY" }] : [] });
+    return send("OK", { ci: strip(ci), detail: {}, cards: cardsByHost[ci.ci_id] ?? [], ports: [], maintainers: ci.primary_maintainer ? [{ name: ci.primary_maintainer, role: "PRIMARY" }] : [] });
   }
 
   return send("NOT_FOUND");

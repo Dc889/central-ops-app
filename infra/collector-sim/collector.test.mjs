@@ -343,3 +343,20 @@ test('dispatch 模式执行下发、回执、映射与停止，并在重启后�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('按登记卡号采集八号槽并独立复温', async (t) => {
+  const host = 'HOST000101';
+  const cards = [{ slot_no: 8, card_id: 'CARD-DEMO-8' }];
+  const f = await fixture(t, e => e.method === 'GET' ? { body: { code: 'OK', data: { cards } } } : {});
+  const c = await f.start({ hosts: [host], cmdbInventory: true });
+  await c.cycle();
+  await control(c, '/control/temp', { ci_id: host, slot_no: 8, temperature: 89 });
+  await c.cycle();
+  const hot = f.received.at(-1).body;
+  assert.equal(hot.points.length, 4);
+  assert.equal(point(hot, host, 8).card_id, cards[0].card_id);
+  assert.equal(point(hot, host, 8).value, 89);
+  await control(c, '/control/temp', { host_id: host, card_no: 8, reset: true });
+  await c.cycle();
+  assert.ok(point(f.received.at(-1).body, host, 8).value < 80);
+});
