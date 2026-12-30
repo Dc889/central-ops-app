@@ -1,0 +1,26 @@
+name: central-ops-collector
+
+services:
+  collector-sim:
+    build:
+      context: .
+    image: central-ops-collector-sim:dev
+    restart: unless-stopped
+    environment:
+      COLLECTOR_TARGET: ${COLLECTOR_TARGET:-http://host.docker.internal:8080}
+      COLLECTOR_MODE: ${COLLECTOR_MODE:-direct}
+      COLLECTOR_TOKEN: ${COLLECTOR_TOKEN:-}
+      COLLECTOR_RESET_EPOCH: ${COLLECTOR_RESET_EPOCH:-1}
+      COLLECTOR_HOSTS: ${COLLECTOR_HOSTS:-HOST000004,HOST000005,HOST000006,HOST000007}
+      COLLECTOR_STATE_FILE: /data/state.json
+      INTERVAL_MS: ${INTERVAL_MS:-2000}
+      TZ: Asia/Shanghai
+    volumes:
+      - collector-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${CONTROL_PORT:-8095}:8095"
+
+volumes:
+  collector-data:
