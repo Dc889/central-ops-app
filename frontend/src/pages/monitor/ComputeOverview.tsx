@@ -18,7 +18,7 @@ interface OverviewAlert {
 }
 interface TreeNode {
   id?: string; key?: string; name?: string; label?: string;
-  cluster_id?: string; cluster_name?: string; module_id?: string; ci_id?: string; children?: TreeNode[];
+  cluster_id?: string; cluster_name?: string; module_id?: string; ci_id?: string; host_ci_id?: string; children?: TreeNode[];
 }
 function clusterIndex(nodes: TreeNode[]) {
   const index = new Map<string, Pick<CiItem,"cluster_id" | "cluster_name">>();
@@ -29,7 +29,14 @@ function clusterIndex(nodes: TreeNode[]) {
     if (group && member && depth >= 2) index.set(member,group);
     node.children?.forEach(child => visit(child,depth+1,group));
   }
-  nodes.forEach(node => visit(node,0));
+  nodes.forEach(node => {
+    if (node.host_ci_id && (node.cluster_id || node.cluster_name)) {
+      const group = { cluster_id: node.cluster_id, cluster_name: node.cluster_name };
+      index.set(node.host_ci_id, group);
+      if (node.module_id) index.set(node.module_id, group);
+    }
+    visit(node, 0);
+  });
   return index;
 }
 interface Reading { ci_id: string; slot_no: number; card_id: string; value: number }
