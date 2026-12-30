@@ -1,3 +1,4 @@
+import { createCollector } from "../../infra/collector-sim/collector.mjs";
 // P2 算力主线（F16–F23）模拟接口：监控指标、采集插件、采集任务、监控策略、告警、屏蔽规则、丰富规则。
 // 路径、入参、出参与错误码依据 docs/architecture/03_前后端接口协议与后端函数清单.md 第 7、8 章。
 // 数据为设计文档 5.5.2、5.5.6 中的虚构演示数据，保存在进程内存中，重启后恢复为初始状态。
@@ -153,6 +154,16 @@ const nextId = (prefix, n) => prefix + String(n).padStart(6, "0");
 
 export function createP2Handler(ctx) {
   const { store, hosts, biz, users, nowIso, paginate } = ctx;
+  const sampler = createCollector({ hosts: hosts.map(h => h[0]), cards: ctx.cardsByHost });
+  const samples = [];
+  function sampleCards() {
+    const now = Date.now();
+    if (!samples.length || now - samples.at(-1).at >= 2000) {
+      samples.push({ at: now, ...sampler.snapshot(now) });
+      if (samples.length > 60) samples.shift();
+    }
+    return samples;
+  }
   const hostOf = (ci_id) => hosts.find((h) => h[0] === ci_id);
   const hostName = (ci_id) => (hostOf(ci_id) || [])[1] || ci_id;
   const userName = (uid) => (users[uid] ? users[uid].name : uid);
@@ -202,11 +213,28 @@ export function createP2Handler(ctx) {
     if (body === null) return fail("BAD_REQUEST");
 
     // ---- 监控指标 ----
-    if (p === "/api/v1/mon/metrics" || p.startsWith("/api/v1/mon/metrics/") || p === "/api/v1/mon/object-models" || p === "/api/v1/mon/series") {
+    if (p === "/api/v1/mon/metrics" || p.startsWith("/api/v1/mon/metrics/") || p === "/api/v1/mon/object-models" || p === "/api/v1/mon/series" || p === "/api/v1/mon/cards/latest") {
       if (method === "GET" && !hasRole(user, READ.metrics)) return fail("FORBIDDEN");
       if (method !== "GET" && !hasRole(user, ["R1"])) return fail("FORBIDDEN");
       if (method === "GET" && p === "/api/v1/mon/object-models") {
         send("OK", [{ obj_model: "HOST", name: "算力服务器" }, { obj_model: "CARD", name: "算力卡" }]);
+        return true;
+      }
+      if (method === "GET" && (p.endsWith("/cards/latest") || (p.endsWith("/series") && (q.has("slot_no") || q.has("card_id") || q.get("metric_code")?.startsWith("accel_"))))) {
+        const metric_code = q.get("metric_code");
+        if (!store.metrics.some(m => m.metric_code === metric_code && m.obj_model === "CARD")) return invalid("metric_code", "算力卡指标不存在");
+        const field = metric_code.replace("accel_", "sim_card_");
+        const ids = q.has("ci_ids") ? q.get("ci_ids").split(",") : null;
+        const slot = q.has("slot_no") ? Number(q.get("slot_no")) : null;
+        if (slot !== null && (!Number.isInteger(slot) || slot < 1 || slot > 8)) return invalid("slot_no","卡槽编号无效");
+        const history = sampleCards();
+        const rows = snap => snap.hosts.filter(h => (!ids || ids.includes(h.ci_id)) && (!q.has("ci_id") || q.get("ci_id") === h.ci_id)).flatMap(h =>
+          h.cards.filter(c => (slot === null || c.slot_no === slot) && (!q.has("card_id") || c.card_id === q.get("card_id")) && Number.isFinite(c[field]))
+            .map(c => ({ci_id:h.ci_id, card_id:c.card_id, slot_no:c.slot_no, collected_at:snap.collected_at, value:c[field]})));
+        const items = rows(history.at(-1));
+        if (p.endsWith("/latest")) send("OK", {metric_code, items}, null, {}, "ok");
+        else send("OK", {metric_code, ci_id:q.get("ci_id"), ...(slot !== null || q.has("card_id") ? {slot_no:items[0]?.slot_no ?? slot, card_id:items[0]?.card_id ?? q.get("card_id")} : {}),
+          points:history.flatMap(s => rows(s).map(r => ({ts:r.collected_at,value:r.value})))});
         return true;
       }
       if (method === "GET" && p === "/api/v1/mon/series") {

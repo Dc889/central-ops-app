@@ -43,6 +43,17 @@ test("工作台接口认证、列表数据与重启恢复", { timeout: 20000 }, 
       });
       assert.equal(login.status, 200);
       cookie = login.headers.get("set-cookie").split(";")[0];
+      const get = async path => (await fetch(base + path, {headers:{cookie}})).json();
+      const latest = await get("/mon/cards/latest?metric_code=accel_temp&ci_ids=HOST000101");
+      assert.equal(latest.code, 0);
+      assert.equal(latest.message, "ok");
+      assert.equal(latest.data.items.length, 8);
+      const eighth = latest.data.items[7];
+      const series = await get("/mon/series?metric_code=accel_temp&ci_id=HOST000101&card_id=" + eighth.card_id);
+      assert.equal(series.data.slot_no, 8);
+      assert.ok(series.data.points.some(p => p.value === eighth.value));
+      const other = await get("/mon/series?metric_code=accel_temp&ci_id=HOST000101&slot_no=1");
+      assert.notEqual(other.data.points[0].value,series.data.points[0].value);
       const snapshot = [];
       for (const path of paths) {
         const res = await fetch(base + path, { headers: { cookie } });

@@ -1,6 +1,6 @@
 # 独立采集端
 
-独立采集端默认每 2 秒读取运行环境的真实 CPU、内存和负载均值，并为 `HOST000004`～`HOST000007` 每台主机的 4 张算力卡生成指标。仅使用 Node.js 22 内置模块。
+独立采集端默认每 2 秒读取运行环境的真实 CPU、内存和负载均值，并为 `HOST000004`～`HOST000007` 在 CMDB 登记的算力卡（槽位 1～8）生成指标。仅使用 Node.js 22 内置模块。
 
 对应接口：API-M06-027（下发回执）、API-M06-028（指标上报）、API-M06-037（拉取下发指令）。对应验收用例：5-03、5-04、5-06～5-08、5-E4、5-E5。
 
@@ -68,6 +68,7 @@ dispatch 模式下，接收端应在下发指令或 `params.metric_map` 中提�
 | `COLLECTOR_HOSTS` | `HOST000004,HOST000005,HOST000006,HOST000007` | 逗号分隔的主机列表，可扩展至其他演示主机。 |
 | `COLLECTOR_TASK_ID` | `TASK-COLLECTOR-SIM` | direct 模式的任务编号。 |
 | `COLLECTOR_DISPATCH_BATCH` | `1` | direct 模式的下发批次。 |
+| `COLLECTOR_CMDB_COOKIE` | 空 | 读取 CMDB 主机详情所用的授权会话，仅随卡槽清单请求发送。 |
 | `COLLECTOR_CONFIG` | 空 | dispatch 模式的预置任务 JSON 文件。 |
 | `COLLECTOR_STATE_FILE` | 空 | dispatch 模式的任务状态文件，所在目录须可写。 |
 | `INTERVAL_MS` | `2000` | 采集或轮询周期，毫秒。 |
@@ -86,7 +87,7 @@ dispatch 模式下，接收端应在下发指令或 `params.metric_map` 中提�
 - `system` 和 `hosts[].system`：采集端所在环境的真实 CPU 使用率、内存使用率、内存总量与剩余量、1/5/15 分钟负载均值。Windows 不提供系统负载均值，Node.js 返回 0。
 - `hosts[].cards`：每张卡的温度（℃）、利用率（%）、显存使用率（%）和功耗（W）。
 
-基准温度恒为 60℃，符合设计文档 5.5.8。利用率、显存和功耗平滑波动。时间为带 `+08:00` 的 ISO 8601 格式。
+预置主机基准温度恒为 60℃。HOST000101～HOST000112 的模拟温度按槽位和采样周期波动。利用率、显存和功耗平滑波动。时间为带 `+08:00` 的 ISO 8601 格式。
 
 网络错误、408、429 和 5xx 会触发指数退避重试，重试使用相同报文和 `X-Request-Id`。重试次数耗尽后丢弃该批次，下一周期采样新数据。其他 4xx 错误会丢弃被拒绝的批次并记录错误。
 
@@ -98,7 +99,7 @@ dispatch 模式下，接收端应在下发指令或 `params.metric_map` 中提�
 |---|---|---|
 | `GET /health` | 无 | 返回运行状态、暂停状态、成功上报批次数、重试信息和各主机温度覆写状态。 |
 | `POST /control/temp` | `{"host_id":"HOST000004","card_no":2,"temperature":92}` | 从下一次采样起持续上报指定温度。未指定卡号时为 2，未指定温度时为 92℃。 |
-| `POST /control/temp` | `{"host_id":"HOST000004","card_no":2,"reset":true}` | 将指定卡恢复为 60℃。只提供 `host_id` 时恢复该主机全部卡；仅提供 `{"reset":true}` 时恢复全部主机。 |
+| `POST /control/temp` | `{"host_id":"HOST000004","card_no":2,"reset":true}` | 恢复指定卡的基准温度。只提供 `host_id` 时恢复该主机全部卡；仅提供 `{"reset":true}` 时恢复全部主机。 |
 | `POST /control/pause` | 空或 `{}` | 暂停并等待在途请求结束，最长等待 4.5 秒；超时返回 503。暂停时丢弃尚未送达的重试批次。可传 `{"reset":true}` 同时恢复全部基准温度。 |
 | `POST /control/resume` | 空或 `{"reset_epoch":2}` | 恢复周期上报。轮次变化时清除温度覆写和旧轮次任务。 |
 
