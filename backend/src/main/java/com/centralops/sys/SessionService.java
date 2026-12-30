@@ -39,8 +39,23 @@ public class SessionService {
         return epoch == null ? 1 : epoch;
     }
 
+    public boolean isPaused() {
+        Boolean paused = jdbc.query(
+                "SELECT paused FROM demo_ctl.demo_control WHERE ctrl_id = 'DEFAULT' AND deleted = false",
+                rs -> rs.next() ? rs.getBoolean(1) : null);
+        return Boolean.TRUE.equals(paused);
+    }
+
     public UserPrincipal resolve(HttpServletRequest request) {
-        String raw = readCookie(request, AuthSupport.COOKIE);
+        return resolveKind(request, AuthSupport.COOKIE, "BUSINESS");
+    }
+
+    public UserPrincipal resolveConsole(HttpServletRequest request) {
+        return resolveKind(request, AuthSupport.CONSOLE_COOKIE, "CONSOLE");
+    }
+
+    private UserPrincipal resolveKind(HttpServletRequest request, String cookieName, String kind) {
+        String raw = readCookie(request, cookieName);
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -53,9 +68,10 @@ public class SessionService {
                 FROM ops.sys_session s
                 JOIN ops.sys_user u ON u.user_id = s.user_id AND u.deleted = false
                 JOIN ops.cmdb_person p ON p.person_id = u.person_id AND p.deleted = false
-                WHERE s.session_digest = ? AND s.deleted = false AND s.session_kind = 'BUSINESS'
+                WHERE s.session_digest = ? AND s.deleted = false AND s.session_kind = ?
                 """,
-                digest);
+                digest,
+                kind);
         if (rows.isEmpty()) {
             return null;
         }
@@ -98,7 +114,29 @@ public class SessionService {
     @Transactional
     public LoginResult issueBusinessSession(
             String userId, List<String> roles, int authEpoch, HttpServletRequest request, HttpServletResponse response) {
-        String sessionId = "S" + UUID.randomUUID().toString().replace("-", "");
+        String raw = insertSession(userId, authEpoch, "BUSINESS", request);
+        Cookie cookie = new Cookie(AuthSupport.COOKIE, raw);
+        cookie.setHttpOnly(true);
+        cookie.setPath("/");
+        cookie.setAttribute("SameSite", "Lax");
+        response.addCookie(cookie);
+        OffsetDateTime expireAt = OffsetDateTime.now(TZ).plusHours(IDLE_HOURS);
+        return new LoginResult(userId, roles, expireAt);
+    }
+
+    @Transactional
+    public void issueConsoleSession(
+            String userId, int authEpoch, HttpServletRequest request, HttpServletResponse response) {
+        String raw = insertSession(userId, authEpoch, "CONSOLE", request);
+        Cookie cookie = new Cookie(AuthSupport.CONSOLE_COOKIE, raw);
+        cookie.setHttpOnly(true);
+        cookie.setPath("/api/v1/demo");
+        cookie.setAttribute("SameSite", "Lax");
+        response.addCookie(cookie);
+    }
+
+    private String insertSession(String userId, int authEpoch, String kind, HttpServletRequest request) {
+        String sessionId = ("CONSOLE".equals(kind) ? "C" : "S") + UUID.randomUUID().toString().replace("-", "");
         String raw = UUID.randomUUID().toString();
         String digest = sha256(raw);
         OffsetDateTime expireAt = OffsetDateTime.now(TZ).plusHours(IDLE_HOURS);
@@ -109,15 +147,10 @@ public class SessionService {
                 INSERT INTO ops.sys_session (
                     session_id, session_digest, user_id, auth_epoch, session_kind, expire_at,
                     client_ip, created_by, updated_by, reset_epoch
-                ) VALUES (?, ?, ?, ?, 'BUSINESS', ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                sessionId, digest, userId, authEpoch, expireAt, clientIp, userId, userId, epoch);
-        Cookie cookie = new Cookie(AuthSupport.COOKIE, raw);
-        cookie.setHttpOnly(true);
-        cookie.setPath("/");
-        cookie.setAttribute("SameSite", "Lax");
-        response.addCookie(cookie);
-        return new LoginResult(userId, roles, expireAt);
+                sessionId, digest, userId, authEpoch, kind, expireAt, clientIp, userId, userId, epoch);
+        return raw;
     }
 
     @Transactional

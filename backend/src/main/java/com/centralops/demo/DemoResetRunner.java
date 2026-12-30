@@ -1,0 +1,207 @@
+package com.centralops.demo;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * FN-041：按设计文档 3.1 固定七步执行演示复位骨架。
+ * 任一步失败保持 paused=true、reset_status=FAILED；成功后解除暂停。
+ */
+@Component
+public class DemoResetRunner {
+    private static final Logger LOG = LoggerFactory.getLogger(DemoResetRunner.class);
+    private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
+
+    private final JdbcTemplate jdbc;
+
+    public DemoResetRunner(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public void run(String resetJobId, int resetEpoch) {
+        try {
+            step(resetJobId, 1, () -> stepPause());
+            step(resetJobId, 2, () -> stepClearQueues());
+            step(resetJobId, 3, () -> stepRestoreData(resetEpoch));
+            step(resetJobId, 4, () -> stepShiftTime());
+            step(resetJobId, 5, () -> stepRebuildStats());
+            step(resetJobId, 6, () -> stepResumeTasks(resetEpoch));
+            step(resetJobId, 7, () -> stepBaselineCheck(resetEpoch));
+            finishSuccess(resetJobId);
+            LOG.info("Demo reset {} completed at epoch {}", resetJobId, resetEpoch);
+        } catch (Exception ex) {
+            LOG.error("Demo reset {} failed", resetJobId, ex);
+            finishFailed(resetJobId, ex.getMessage());
+        }
+    }
+
+    private void step(String resetJobId, int stepNo, Runnable action) {
+        markStep(resetJobId, stepNo, "RUNNING");
+        action.run();
+    }
+
+    /** 1 暂停后台任务：置 paused，骨架无真实后台进程可停。 */
+    private void stepPause() {
+        jdbc.update(
+                """
+                UPDATE demo_ctl.demo_control
+                SET paused = true, updated_at = ?, row_version = row_version + 1
+                WHERE ctrl_id = 'DEFAULT' AND deleted = false
+                """,
+                OffsetDateTime.now(TZ));
+    }
+
+    /** 2 清理队列与计数：吊销会话、清空待消费事件占位。 */
+    private void stepClearQueues() {
+        jdbc.update("DELETE FROM ops.sys_session");
+        jdbc.update(
+                """
+                UPDATE ops.sys_event_consume
+                SET status = 'SKIPPED', updated_at = ?, row_version = row_version + 1
+                WHERE status IN ('PENDING', 'RETRYING') AND deleted = false
+                """,
+                OffsetDateTime.now(TZ));
+        jdbc.update("DELETE FROM ops.sys_idempotency");
+    }
+
+    /**
+     * 3 恢复数据骨架：不回写轮次计数器；将现有演示业务行标记为本轮 reset_epoch。
+     * 审计历史保留。完整基线快照恢复留待后续批次。
+     */
+    private void stepRestoreData(int resetEpoch) {
+        List<String> tables = List.of(
+                "ops.sys_role",
+                "ops.sys_user",
+                "ops.sys_user_role",
+                "ops.cmdb_company",
+                "ops.cmdb_func_group",
+                "ops.cmdb_org",
+                "ops.cmdb_project",
+                "ops.cmdb_device_model",
+                "ops.cmdb_person",
+                "ops.cmdb_biz",
+                "ops.cmdb_cluster",
+                "ops.cmdb_module",
+                "ops.cmdb_ci",
+                "ops.cmdb_host",
+                "ops.cmdb_netdev",
+                "ops.cmdb_service",
+                "ops.cmdb_maintainer");
+        for (String table : tables) {
+            jdbc.update("UPDATE " + table + " SET reset_epoch = ? WHERE deleted = false", resetEpoch);
+        }
+    }
+
+    /** 4 平移时间：将本轮 T0 设为当前时刻（骨架不改写历史时间字段）。 */
+    private void stepShiftTime() {
+        jdbc.update(
+                """
+                UPDATE demo_ctl.demo_control
+                SET t0 = ?, updated_at = ?, row_version = row_version + 1
+                WHERE ctrl_id = 'DEFAULT' AND deleted = false
+                """,
+                OffsetDateTime.now(TZ),
+                OffsetDateTime.now(TZ));
+    }
+
+    /** 5 重建统计：骨架无统计物化表，记为通过。 */
+    private void stepRebuildStats() {
+        // no-op skeleton
+    }
+
+    /** 6 恢复任务：骨架仅确认仍处于暂停，待第 7 步通过后解除。 */
+    private void stepResumeTasks(int resetEpoch) {
+        Integer epoch = jdbc.query(
+                "SELECT reset_epoch FROM demo_ctl.demo_control WHERE ctrl_id = 'DEFAULT'",
+                rs -> rs.next() ? rs.getInt(1) : null);
+        if (epoch == null || epoch != resetEpoch) {
+            throw new IllegalStateException("reset_epoch mismatch");
+        }
+    }
+
+    /**
+     * 7 基线校验骨架：核对控制行轮次、演示账号与至少一台 OFFLINE 主机仍在。
+     * 完整 STORY-1～STORY-3 字段校验留待后续批次。
+     */
+    private void stepBaselineCheck(int resetEpoch) {
+        Integer epoch = jdbc.query(
+                "SELECT reset_epoch FROM demo_ctl.demo_control WHERE ctrl_id = 'DEFAULT'",
+                rs -> rs.next() ? rs.getInt(1) : null);
+        if (epoch == null || epoch != resetEpoch) {
+            throw new IllegalStateException("baseline epoch mismatch");
+        }
+        Integer admins = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops.sys_user WHERE user_id = 'admin01' AND status = 'ACTIVE' AND deleted = false",
+                Integer.class);
+        if (admins == null || admins < 1) {
+            throw new IllegalStateException("admin01 missing");
+        }
+        Integer offline = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM ops.cmdb_host
+                WHERE run_status = 'OFFLINE' AND deleted = false
+                """,
+                Integer.class);
+        if (offline == null || offline < 1) {
+            throw new IllegalStateException("offline host baseline missing");
+        }
+    }
+
+    private void markStep(String resetJobId, int stepNo, String status) {
+        jdbc.update(
+                """
+                UPDATE demo_ctl.demo_control
+                SET reset_step = ?, reset_status = ?, updated_at = ?, row_version = row_version + 1
+                WHERE ctrl_id = 'DEFAULT' AND reset_job_id = ? AND deleted = false
+                """,
+                stepNo,
+                status,
+                OffsetDateTime.now(TZ),
+                resetJobId);
+    }
+
+    @Transactional
+    protected void finishSuccess(String resetJobId) {
+        jdbc.update(
+                """
+                UPDATE demo_ctl.demo_control
+                SET paused = false,
+                    reset_step = 7,
+                    reset_status = 'SUCCESS',
+                    diff_json = '[]'::jsonb,
+                    updated_at = ?,
+                    row_version = row_version + 1
+                WHERE ctrl_id = 'DEFAULT' AND reset_job_id = ? AND deleted = false
+                """,
+                OffsetDateTime.now(TZ),
+                resetJobId);
+    }
+
+    @Transactional
+    protected void finishFailed(String resetJobId, String message) {
+        String diff = "[{\"msg\":" + toJsonString(message == null ? "RESET_FAILED" : message) + "}]";
+        jdbc.update(
+                """
+                UPDATE demo_ctl.demo_control
+                SET paused = true,
+                    reset_status = 'FAILED',
+                    diff_json = ?::jsonb,
+                    updated_at = ?,
+                    row_version = row_version + 1
+                WHERE ctrl_id = 'DEFAULT' AND reset_job_id = ? AND deleted = false
+                """,
+                diff,
+                OffsetDateTime.now(TZ),
+                resetJobId);
+    }
+
+    private static String toJsonString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+}
