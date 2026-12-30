@@ -15,7 +15,7 @@ import MetricChart from "./MetricChart";
 import "./monitor.css";
 
 interface AlertRow {
-  alert_id: string; source: string; ci_id: string | null; ci_name: string | null; card_id: string | null; metric_code: string | null;
+  alert_id: string; source: string; ci_id: string | null; ci_name: string | null; card_id: string | null; slot_no?: number | null; metric_code: string | null;
   biz_id: string | null; biz_name: string | null; title: string; level: string; last_value: number | null;
   owner_user_id: string | null; owner_name: string | null; claimant_id: string | null; claimant_name: string | null;
   recover_status: string; handle_status: string; shielded: boolean; occurred_at: string; recovered_at: string | null;
@@ -186,7 +186,7 @@ function AlertDrawer({ alertId, roles, onClose, onChanged }: { alertId: string |
       <Space style={{ margin: "12px 0" }}><Button href={"/monitor/alerts?tab=analysis&alert=" + a.alert_id}>查看告警分析</Button></Space>
       {a.metric_code && a.ci_id && <>
         <h3 className="mon-subtitle">最近指标曲线</h3>
-        <AlertMetricChart ciId={a.ci_id} metricCode={a.metric_code} paused={!!dialog} />
+        <AlertMetricChart ciId={a.ci_id} metricCode={a.metric_code} slotNo={a.slot_no} cardId={a.card_id} paused={!!dialog} />
       </>}
       <h3 className="mon-subtitle">处理轨迹</h3>
       <Timeline items={actions.map((x) => ({ children: <Space wrap><span>{fmtTime(x.occurred_at)}</span><span>{label(ACTION, x.action)}</span><span>{x.operator_id === "SYSTEM" ? "系统" : x.operator_id}</span>{typeof x.detail?.rule_id === "string" && <span>{String(x.detail.rule_id)}</span>}{typeof x.detail?.ticket_no === "string" && <span>{String(x.detail.ticket_no)}</span>}</Space> }))} />
@@ -297,7 +297,7 @@ function AnalysisTab({ canConclude }: { canConclude: boolean }) {
         <div>
           <h3 className="mon-subtitle">最近指标曲线</h3>
           {data.summary.ci_id && data.summary.metric_code
-            ? <AlertMetricChart ciId={String(data.summary.ci_id)} metricCode={String(data.summary.metric_code)} fallback={data.series} />
+            ? <AlertMetricChart ciId={String(data.summary.ci_id)} metricCode={String(data.summary.metric_code)} slotNo={typeof s.slot_no === "number" ? s.slot_no : undefined} cardId={typeof s.card_id === "string" ? s.card_id : undefined} fallback={data.series} />
             : <MetricChart points={data.series} metricCode={data.summary.metric_code ? String(data.summary.metric_code) : null} />}
         </div>
         <div>
