@@ -59,6 +59,36 @@ public class DemoResetRunner {
             "ops.sla_policy",
             "ops.flow_def");
 
+    /** 按外键依赖顺序：子表在前。 */
+    private static final List<String> P4_TABLES = List.of(
+            "ops.agent_run",
+            "ops.agent_plugin_version",
+            "ops.agent_plugin",
+            "ops.kb_chunk",
+            "ops.kb_doc",
+            "ops.kb_base",
+            "ops.llm_rate_policy",
+            "ops.llm_grant",
+            "ops.llm_model",
+            "ops.log_cluster_run",
+            "ops.log_cluster_rule",
+            "ops.log_dashboard",
+            "ops.log_alert",
+            "ops.log_monitor_rule",
+            "ops.log_event",
+            "ops.log_store_failure",
+            "ops.log_storage_job",
+            "ops.log_archive_rule",
+            "ops.log_tier_rule",
+            "ops.log_route",
+            "ops.log_cluster",
+            "ops.log_plain_access",
+            "ops.log_mask_ruleset",
+            "ops.log_mask_rule",
+            "ops.log_quarantine",
+            "ops.log_parse_failure",
+            "ops.log_clean_rule");
+
     private final JdbcTemplate jdbc;
     private final DemoDataSeeder seeder;
 
@@ -156,21 +186,32 @@ public class DemoResetRunner {
             jdbc.update("UPDATE " + table + " SET reset_epoch = ? WHERE deleted = false", resetEpoch);
         }
 
+        for (String table : P4_TABLES) {
+            jdbc.update("DELETE FROM " + table);
+        }
         for (String table : P3_TABLES) {
             jdbc.update("DELETE FROM " + table);
         }
         for (String table : P2_TABLES) {
             jdbc.update("DELETE FROM " + table);
         }
+        // P4 应用与凭证随复位重建；保留 V1 网关底座表结构。
+        jdbc.update("DELETE FROM ops.app_credential WHERE app_id LIKE 'APP%'");
+        jdbc.update("DELETE FROM ops.gw_app_member WHERE app_id LIKE 'APP%'");
+        jdbc.update("DELETE FROM ops.gw_app WHERE app_id LIKE 'APP%'");
         jdbc.update("""
                 DELETE FROM ops.sys_sequence
                 WHERE seq_key IN (
                     'mon_plugin','mon_task','mon_policy','alert','alert_shield','alert_enrich','ticket',
-                    'flow','sla','catalog','channel','survey','respondent','trigger','followup'
+                    'flow','sla','catalog','channel','survey','respondent','trigger','followup',
+                    'log_clean','log_mask','log_failure','log_quarantine','log_mon','log_alert','log_dash',
+                    'log_cluster_rule','log_cluster_run','log_access','log_event','log_store_fail','log_storage_job',
+                    'llm_grant','llm_rate','gw_app','app_cred','kb','kb_doc','kb_chunk','agent_run'
                 )
                 """);
         seeder.ensureP2Seed(resetEpoch);
         seeder.ensureP3Seed(resetEpoch);
+        seeder.ensureP4Seed(resetEpoch);
     }
 
     /** 4 平移时间：将本轮 T0 设为当前时刻（骨架不改写历史时间字段）。 */
