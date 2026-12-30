@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 /** 将已鉴权的 P5 请求转发到内嵌运行时，并补齐越权审计。 */
 @Service
 public class P5ProxyService {
+    /** hop-by-hop 与 Java HttpClient 受限请求头，转发时必须剔除，避免 Expect: 100-continue 等触发 500。 */
     private static final Set<String> HOP = Set.of(
             "connection",
             "keep-alive",
@@ -39,7 +40,8 @@ public class P5ProxyService {
             "transfer-encoding",
             "upgrade",
             "host",
-            "content-length");
+            "content-length",
+            "expect");
 
     private final P5Sidecar sidecar;
     private final AuditService audits;
@@ -152,20 +154,30 @@ public class P5ProxyService {
         response.getOutputStream().write(body);
     }
 
+    public static boolean shouldForwardHeader(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        return !HOP.contains(lower)
+                && !lower.equals("x-p5-internal-token")
+                && !lower.equals("x-p5-user");
+    }
+
     private static void copyHeaders(HttpServletRequest request, HttpRequest.Builder builder, boolean gateway) {
         Enumeration<String> names = request.getHeaderNames();
         while (names.hasMoreElements()) {
             String name = names.nextElement();
-            if (name == null) {
-                continue;
-            }
-            String lower = name.toLowerCase(Locale.ROOT);
-            if (HOP.contains(lower) || lower.equals("x-p5-internal-token") || lower.equals("x-p5-user")) {
+            if (!shouldForwardHeader(name)) {
                 continue;
             }
             Enumeration<String> values = request.getHeaders(name);
             while (values.hasMoreElements()) {
-                builder.header(name, values.nextElement());
+                try {
+                    builder.header(name, values.nextElement());
+                } catch (IllegalArgumentException ignored) {
+                    // Java HttpClient 拒收受限头时跳过，避免整次转发变成 500
+                }
             }
         }
     }

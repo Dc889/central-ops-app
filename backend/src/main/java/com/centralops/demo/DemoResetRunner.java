@@ -241,7 +241,7 @@ public class DemoResetRunner {
                     'mon_plugin','mon_task','mon_policy','alert','alert_shield','alert_enrich','ticket',
                     'flow','sla','catalog','channel','survey','respondent','trigger','followup',
                     'log_clean','log_mask','log_failure','log_quarantine','log_mon','log_alert','log_dash',
-                    'log_cluster_rule','log_cluster_run','log_access','log_event','log_store_fail','log_storage_job',
+                    'log_cluster_rule','log_cluster_run','log_access','log_event','log_store_fail','log_storage_job','log_cluster',
                     'llm_grant','llm_rate','gw_app','app_cred','kb','kb_doc','kb_chunk','agent_run',
                     'vis_source','rpt_source','vis_asset','vis_template','vis_screen','vis_cockpit','vis_grant',
                     'rpt_folder','rpt_dataset','file_table','gw_request','gw_grant','test_conn'

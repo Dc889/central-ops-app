@@ -130,6 +130,19 @@ public class AgentService {
         return Map.of("id", key, "status", out.get("status"), "row_version", out.get("row_version"));
     }
 
+    @Transactional
+    public Map<String, Object> offline(String key, String ver, Map<String, Object> body, UserPrincipal user) {
+        Map<String, Object> v = requireVersion(key, ver);
+        if (body.get("row_version") != null && !sameVersion(body.get("row_version"), v.get("row_version"))) {
+            throw new ApiException(ErrorCode.VERSION_CONFLICT);
+        }
+        jdbc.update(
+                "UPDATE ops.agent_plugin_version SET status='OFFLINE', row_version=row_version+1, updated_by=?, updated_at=? WHERE plugin_key=? AND plugin_version=?",
+                user.userId(), DateTimes.now(), key, ver);
+        Map<String, Object> out = requireVersion(key, ver);
+        return Map.of("id", key, "status", out.get("status"), "row_version", out.get("row_version"));
+    }
+
     public Map<String, Object> download(String key, String ver) {
         Map<String, Object> v = requireVersion(key, ver);
         List<ZipSupport.NamedContent> files = List.of(
@@ -221,7 +234,8 @@ public class AgentService {
         m.put("trace", json.mapList(rs.getObject("trace"))); m.put("conclusion", json.map(rs.getObject("conclusion")));
         m.put("latency_ms", rs.getObject("latency_ms")); m.put("status", rs.getString("status"));
         m.put("error_code", rs.getString("error_code")); m.put("mode", rs.getString("mode"));
-        Map<String, Object> feedback = json.map(rs.getObject("feedback"));
+        Object rawFeedback = rs.getObject("feedback");
+        Map<String, Object> feedback = rawFeedback == null ? null : json.map(rawFeedback);
         m.put("feedback", feedback == null || feedback.isEmpty() ? null : feedback);
         m.put("row_version", rs.getInt("row_version")); m.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
         return m;
@@ -229,7 +243,7 @@ public class AgentService {
 
     @Transactional
     public Map<String, Object> feedback(String runId, Map<String, Object> body, UserPrincipal user) {
-        Map<String, Object> run = getRun(runId);
+        getRun(runId);
         Map<String, Object> fb = new LinkedHashMap<>();
         fb.put("adopted", body.get("adopted") == null || !Boolean.FALSE.equals(body.get("adopted")));
         fb.put("note", body.getOrDefault("note", ""));
@@ -273,4 +287,9 @@ public class AgentService {
     }
     private static boolean notBlank(Object v){ return v!=null && !String.valueOf(v).isBlank(); }
     private static String str(Object v){ return v==null?"":String.valueOf(v); }
+    private static boolean sameVersion(Object left, Object right) {
+        if (left == null || right == null) return left == right;
+        if (left instanceof Number ln && right instanceof Number rn) return ln.intValue() == rn.intValue();
+        return left.equals(right);
+    }
 }
