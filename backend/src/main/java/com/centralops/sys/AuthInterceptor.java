@@ -37,6 +37,14 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // 采集接入不使用会话，服务凭据在控制器内鉴权；复位期间同样阻断。
+        if (path.startsWith("/api/v1/ingest/")) {
+            if (sessions.isPaused()) {
+                throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
+            }
+            return true;
+        }
+
         // 复位期间阻止业务读写；演示控制面与探活除外。
         if (!demoPath && sessions.isPaused()) {
             throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE);
