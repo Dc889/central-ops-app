@@ -1,5 +1,6 @@
 package com.centralops.demo;
 
+import com.centralops.sys.DemoDataSeeder;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -18,10 +19,40 @@ public class DemoResetRunner {
     private static final Logger LOG = LoggerFactory.getLogger(DemoResetRunner.class);
     private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
 
-    private final JdbcTemplate jdbc;
+    /** 按外键依赖顺序：子表在前。 */
+    private static final List<String> P2_TABLES = List.of(
+            "ops.alert_action",
+            "ops.alert_ticket_rel",
+            "ops.alert_analysis",
+            "ops.alert_shield_hit",
+            "ops.alert_raw",
+            "ops.alert_event",
+            "ops.ticket",
+            "ops.alert_shield_rule",
+            "ops.alert_enrich_rule",
+            "ops.net_ingest_req",
+            "ops.ingest_credential",
+            "ops.mon_policy_counter",
+            "ops.mon_policy_source",
+            "ops.mon_policy_release",
+            "ops.mon_policy_rule",
+            "ops.mon_policy",
+            "ops.mon_dispatch_ack",
+            "ops.metric_point",
+            "ops.mon_task_target",
+            "ops.mon_task",
+            "ops.mon_plugin_metric",
+            "ops.mon_plugin_release",
+            "ops.mon_plugin",
+            "ops.mon_metric",
+            "ops.mon_object_model");
 
-    public DemoResetRunner(JdbcTemplate jdbc) {
+    private final JdbcTemplate jdbc;
+    private final DemoDataSeeder seeder;
+
+    public DemoResetRunner(JdbcTemplate jdbc, DemoDataSeeder seeder) {
         this.jdbc = jdbc;
+        this.seeder = seeder;
     }
 
     public void run(String resetJobId, int resetEpoch) {
@@ -106,10 +137,21 @@ public class DemoResetRunner {
                 "ops.cmdb_host",
                 "ops.cmdb_netdev",
                 "ops.cmdb_service",
-                "ops.cmdb_maintainer");
+                "ops.cmdb_maintainer",
+                "ops.cmdb_card",
+                "ops.cmdb_service_level");
         for (String table : tables) {
             jdbc.update("UPDATE " + table + " SET reset_epoch = ? WHERE deleted = false", resetEpoch);
         }
+
+        for (String table : P2_TABLES) {
+            jdbc.update("DELETE FROM " + table);
+        }
+        jdbc.update("""
+                DELETE FROM ops.sys_sequence
+                WHERE seq_key IN ('mon_plugin','mon_task','mon_policy','alert','alert_shield','alert_enrich','ticket')
+                """);
+        seeder.ensureP2Seed(resetEpoch);
     }
 
     /** 4 平移时间：将本轮 T0 设为当前时刻（骨架不改写历史时间字段）。 */

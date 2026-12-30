@@ -6,15 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.centralops.sys.DemoDataSeeder;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 
@@ -36,7 +35,11 @@ class DemoResetRunnerTest {
         when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(1);
         when(jdbc.queryForObject(contains("OFFLINE"), eq(Integer.class))).thenReturn(1);
 
-        new DemoResetRunner(jdbc).run("RJ001", 2);
+        DemoDataSeeder seeder = mock(DemoDataSeeder.class);
+        new DemoResetRunner(jdbc, seeder).run("RJ001", 2);
+        verify(seeder).ensureP2Seed(2);
+        assertTrue(sqls.indexOf("DELETE FROM ops.alert_event") < sqls.indexOf("DELETE FROM ops.alert_shield_rule"));
+        assertTrue(sqls.indexOf("DELETE FROM ops.mon_task") < sqls.indexOf("DELETE FROM ops.mon_plugin_release"));
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));
@@ -63,7 +66,7 @@ class DemoResetRunnerTest {
         when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
         when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(0);
 
-        new DemoResetRunner(jdbc).run("RJ002", 2);
+        new DemoResetRunner(jdbc, mock(DemoDataSeeder.class)).run("RJ002", 2);
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("FAILED")));
         assertTrue(sqls.stream().noneMatch(s -> s.contains("reset_status = 'SUCCESS'")));
