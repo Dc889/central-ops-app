@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Radio, Select, Space, Steps, Table, Timeline, Tree, message,
+  Tabs, Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Radio, Select, Space, Steps, Table, Timeline, Tree, message,
 } from "antd";
 import type { DataNode } from "antd/es/tree";
-import { api, describeError, type Page } from "../../api/client";
+import { api, ApiError, describeError, type Page } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import {
   ABNORMAL_TICKET, ACL_TYPE, CATALOG_STATUS, ENTRY_TYPE, FLOW_STATUS, FLOW_TYPE, ROLE_NAME, SOURCE, STAGE_STATUS, TICKET_STATUS, TICKET_TYPE, URGENCY,
@@ -41,15 +41,73 @@ interface CatalogNode {
 interface Biz { biz_id: string; biz_name: string; biz_level: string }
 interface Person { person_id: string; name: string }
 
+interface OffboardingRow {
+  id?: string; offboarding_id?: string; person_id: string; person_name?: string;
+  handover_person_id: string; handover_person_name?: string; reason: string;
+  account_disabled?: boolean | string; maintenance_handover?: boolean | string; authorization_revoked?: boolean | string;
+}
+type OffboardingList = OffboardingRow[] | { items?: OffboardingRow[]; records?: OffboardingRow[]; list?: OffboardingRow[] };
+const offboardingUnavailable = "离场交接接口尚未上线，后端就绪后即可发起";
+const offboardingError = (e: unknown) => e instanceof ApiError && [404, 405].includes(e.status) ? offboardingUnavailable : describeError(e);
+const recoveryStatus = (v: boolean | string | undefined) => v === true || v === "COMPLETED" || v === "DONE" ? "已完成" : v === false || v === "PENDING" ? "待完成" : v === "FAILED" ? "失败" : v === "PROCESSING" ? "处理中" : "—";
+
+function Offboarding({ active }: { active: boolean }) {
+  const [rows, setRows] = useState<OffboardingRow[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [form] = Form.useForm<{ person_id: string; handover_person_id: string; reason: string }>();
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const data = await api.get<OffboardingList>("/entry/offboarding");
+      setRows(Array.isArray(data) ? data : data.items ?? data.records ?? data.list ?? []);
+    } catch (e) { setRows([]); setError(offboardingError(e)); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { if (active) void load(); }, [active, load]);
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const values = await form.validateFields();
+      await api.post("/entry/offboarding", values);
+      message.success("离场交接发起成功"); setOpen(false); await load();
+    } catch (e) { if (e instanceof Error) message.error(offboardingError(e)); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <div className="svc-toolbar"><div /><Button type="primary" onClick={() => { form.resetFields(); setOpen(true); }}>发起离场交接</Button></div>
+    {error ? <Alert type="warning" showIcon message={error} /> : null}
+    <Table<OffboardingRow> loading={loading} rowKey={r => r.offboarding_id ?? r.id ?? r.person_id} dataSource={rows} columns={[
+      { title: "离场人员", render: (_, r) => r.person_name ?? r.person_id },
+      { title: "接手维护人", render: (_, r) => r.handover_person_name ?? r.handover_person_id },
+      { title: "离场原因", dataIndex: "reason" },
+      { title: "账号停用", dataIndex: "account_disabled", render: recoveryStatus },
+      { title: "维护关系交接", dataIndex: "maintenance_handover", render: recoveryStatus },
+      { title: "授权与令牌失效", dataIndex: "authorization_revoked", render: recoveryStatus },
+    ]} />
+    <Modal open={open} title="发起离场交接" destroyOnHidden onCancel={() => setOpen(false)} onOk={submit} confirmLoading={busy} okText="提交离场交接">
+      <Form form={form} layout="vertical" preserve={false}>
+        <Form.Item name="person_id" label="离场人员" rules={[{ required: true, whitespace: true, message: "请输入离场人员编号" }]}><Input /></Form.Item>
+        <Form.Item name="handover_person_id" label="接手普通维护人" rules={[{ required: true, whitespace: true, message: "请输入接手普通维护人编号" }]}><Input /></Form.Item>
+        <Form.Item name="reason" label="离场原因" rules={[{ required: true, whitespace: true, message: "请输入离场原因" }]}><Input.TextArea maxLength={1000} /></Form.Item>
+      </Form>
+    </Modal>
+  </>;
+}
+
 const statusText = (v: string) => <span className={ABNORMAL_TICKET.has(v) ? "svc-abnormal" : undefined}>{label(TICKET_STATUS, v)}</span>;
 
 export default function EntryPage({ tab }: { tab: string }) {
+  const [activeTab, setActiveTab] = useState("entry");
   const { state } = useAuth();
   const roles = state.kind === "authenticated" ? state.me.roles : [];
   const canAdmin = roles.includes("R1");
   if (tab === "catalog") return <CatalogTab canAdmin={canAdmin} />;
   if (tab === "flows") return <FlowTab canAdmin={canAdmin} />;
-  return <TicketTab />;
+  return <Tabs activeKey={activeTab} onChange={setActiveTab} items={[{ key: "entry", label: "入场工单", children: <TicketTab /> }, { key: "offboarding", label: "离场与交接", children: <Offboarding active={activeTab === "offboarding"} /> }]} />;
 }
 
 // ---------------- 工单列表 ----------------

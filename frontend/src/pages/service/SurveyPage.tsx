@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Checkbox, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, message } from "antd";
-import { api, describeError, type Page } from "../../api/client";
+import { Tabs, Alert, Button, Checkbox, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, message } from "antd";
+import { api, ApiError, describeError, type Page } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import {
   ANSWER_STATUS, ENABLE_STATUS, FOLLOWUP_STATUS, GROUP_MODE, RESPONDENT_TYPE, SCOPE_MODE, TICKET_ROLE, TRIGGER_EVENT, dash, fmtTime, label, options,
@@ -23,14 +23,62 @@ interface Followup {
 }
 interface Flow { flow_id: string; flow_name: string }
 
+interface PendingSurvey { id?: string; survey_id?: string; name?: string; survey_name?: string; ticket_no?: string }
+type PendingList = PendingSurvey[] | { items?: PendingSurvey[]; records?: PendingSurvey[]; list?: PendingSurvey[] };
+const pendingUnavailable = "待填问卷接口尚未上线，后端就绪后即可在线填答";
+const pendingError = (e: unknown) => e instanceof ApiError && [404, 405].includes(e.status) ? pendingUnavailable : describeError(e);
+
+function PendingSurveys({ active }: { active: boolean }) {
+  const [rows, setRows] = useState<PendingSurvey[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form] = Form.useForm<{ timeliness: number; professionalism: number; attitude: number; comment?: string }>();
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const data = await api.get<PendingList>("/surveys/pending");
+      setRows(Array.isArray(data) ? data : data.items ?? data.records ?? data.list ?? []);
+    } catch (e) { setRows([]); setError(pendingError(e)); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { if (active) void load(); }, [active, load]);
+  const submit = async () => {
+    if (!selected || busy) return;
+    setBusy(true);
+    try {
+      const values = await form.validateFields();
+      await api.post("/surveys/" + encodeURIComponent(selected) + "/submit", values);
+      message.success("问卷提交成功"); setSelected(null); await load();
+    } catch (e) { if (e instanceof Error) message.error(pendingError(e)); }
+    finally { setBusy(false); }
+  };
+  return <>
+    {error ? <Alert type="warning" showIcon message={error} /> : null}
+    <Table<PendingSurvey> loading={loading} rowKey={r => r.id ?? r.survey_id ?? ""} dataSource={rows} columns={[
+      { title: "问卷名称", render: (_, r) => r.name ?? r.survey_name ?? r.id ?? r.survey_id },
+      { title: "工单编号", dataIndex: "ticket_no" },
+      { title: "操作", render: (_, r) => <Button type="link" disabled={!r.id && !r.survey_id} onClick={() => { form.resetFields(); setSelected(r.id ?? r.survey_id ?? null); }}>填写问卷</Button> },
+    ]} />
+    <Modal open={selected !== null} title="填写问卷" destroyOnHidden onCancel={() => setSelected(null)} onOk={submit} confirmLoading={busy} okText="提交问卷">
+      <Form form={form} layout="vertical" preserve={false}>
+        {([{ name: "timeliness", label: "响应及时性" }, { name: "professionalism", label: "处理专业度" }, { name: "attitude", label: "服务态度" }] as const).map(d => <Form.Item key={d.name} name={d.name} label={d.label} rules={[{ required: true, message: "请选择评分" }, { type: "integer", min: 1, max: 5, message: "评分须为 1–5 分" }]}><InputNumber min={1} max={5} precision={0} /></Form.Item>)}
+        <Form.Item name="comment" label="意见备注"><Input.TextArea maxLength={1000} /></Form.Item>
+      </Form>
+    </Modal>
+  </>;
+}
+
 export default function SurveyPage({ tab }: { tab: string }) {
+  const [activeTab, setActiveTab] = useState("overview");
   const { state } = useAuth();
   const roles = state.kind === "authenticated" ? state.me.roles : [];
   const canAdmin = roles.includes("R1");
   const canFollow = roles.some((r) => r === "R1" || r === "R5");
   if (tab === "triggers") return <TriggerTab canAdmin={canAdmin} />;
   if (tab === "respondents") return <RespondentTab canAdmin={canAdmin} canFollow={canFollow} />;
-  return <DesignTab canAdmin={canAdmin} />;
+  return <Tabs activeKey={activeTab} onChange={setActiveTab} items={[{ key: "overview", label: "回访总览", children: <DesignTab canAdmin={canAdmin} /> }, { key: "pending", label: "待填问卷", children: <PendingSurveys active={activeTab === "pending"} /> }]} />;
 }
 
 // ---------------- 问卷设计 ----------------
