@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Alert, Button, Drawer, Form, Image, Input, Modal, Select, Table, Upload } from "antd";
 import type { UploadFile } from "antd";
 import { api } from "../../api/client";
-import { Act, Actions, all, Confirm, download, opts, paginate, time, upload, useAct, useLoad, useUser } from "./common";
+import { Act, Actions, all, Confirm, download, opts, paginate, time, upload, useLoad, useUser } from "./common";
 import type { Row } from "./common";
-import { AssetImage, useAssetUrl } from "./Canvas";
+import { AssetImage, useAssetUrl, biError, useBiAct as useAct } from "./Canvas";
 
 const CATS: Record<string, string> = { BACKGROUND: "背景", ICON: "图标", BORDER: "边框", LOGO: "标志", OTHER: "其他" };
 const size = (n: number) => n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(2) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
@@ -41,7 +41,7 @@ export default function Materials() {
       <span className="p5-spacer" />
       <Button type="primary" onClick={() => start({})}>上传素材</Button>
     </div>
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && <Alert type="error" showIcon message={biError(list.error, "素材数据暂未接入")} />}
     <Table<Row> rowKey="asset_id" size="middle" loading={list.loading} dataSource={rows} pagination={paginate()} scroll={{ x: 950 }} columns={[
       { title: "缩略图", key: "thumb", width: 100, render: (_, a) => <div className="p5-thumb"><AssetImage hash={a.current_sha256} alt={a.name} /></div> },
       { title: "素材名称", dataIndex: "name" },

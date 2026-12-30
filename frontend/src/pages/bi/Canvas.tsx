@@ -1,10 +1,29 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { Chart, num } from "./common";
+import { ApiError } from "../../api/client";
+import { Chart, num, useAct } from "./common";
 import type { Row } from "./common";
 
 export const WIDGET_TYPES: Record<string, string> = { METRIC: "指标卡", LINE: "折线图", BAR: "柱状图", PIE: "饼图", RANK: "排行榜", TABLE: "表格", TEXT: "文本", IMAGE: "图片", TIME: "时间" };
 export const DATA_WIDGETS = ["METRIC", "LINE", "BAR", "PIE", "RANK", "TABLE"];
+
+export function biError(value: unknown, fallback: string): string {
+  return typeof value === "string" && /[\u4e00-\u9fff]/.test(value) && !/[a-zA-Z]/.test(value) ? value : fallback;
+}
+
+export function useBiAct() {
+  const action = useAct();
+  return { ...action, run: <T,>(fn: () => Promise<T>, success?: string) => action.run(async () => {
+    try { return await fn(); }
+    catch (error) {
+      if (error instanceof ApiError) {
+        const detail = error.errors.map(item => item.msg).filter(Boolean).join("；") || error.message;
+        throw new ApiError(error.status, error.code, biError(detail, "操作失败，请稍后重试"), []);
+      }
+      throw error;
+    }
+  }, success) };
+}
 
 const AssetContext = createContext<Record<string, string> | null>(null);
 const cache = new Map<string, Promise<string>>();
@@ -63,7 +82,7 @@ function Content({ w, data, filter, now }: { w: Row; data?: Row; filter: string;
   if (w.type === "TIME") return <div className="p5-clock">{new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 19).replace("T", " ")}</div>;
   if (!w.binding) return <div className="p5-screen-empty">待绑定数据源</div>;
   if (!data) return <div className="p5-screen-empty">加载中</div>;
-  if (data.error) return <div className="p5-screen-empty p5-screen-error">{data.error}</div>;
+  if (data.error) return <div className="p5-screen-empty p5-screen-error">{biError(data.error, "组件数据暂未接入")}</div>;
   let rows: Row[] = data.rows || [];
   if (filter) {
     const [field, value] = JSON.parse(filter) as [string, string];
