@@ -1,0 +1,13 @@
+.svc-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.svc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.svc-link { padding: 0; height: auto; }
+.svc-subtitle { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+.svc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.svc-split { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+.svc-side { border-right: 1px solid #e1e6ed; padding-right: 12px; }
+.svc-note { color: #536276; font-size: 13px; margin-bottom: 8px; }
+.svc-abnormal { color: #cf1322; }
+.svc-stats { display: flex; gap: 32px; margin-bottom: 12px; }
+.svc-stat-label { color: #536276; font-size: 13px; }
+.svc-stat-value { font-size: 20px; font-variant-numeric: tabular-nums; }
+.svc-stages { margin: 8px 0 16px; }

@@ -5,6 +5,9 @@ import { useLocation, useOutletContext, useSearchParams } from "react-router-dom
 import { findWorkbench } from "./workbenches";
 import ComputePage from "../monitor/ComputePage";
 import AlertsPage from "../monitor/AlertsPage";
+import EntryPage from "../service/EntryPage";
+import SettingsPage from "../service/SettingsPage";
+import SurveyPage from "../service/SurveyPage";
 
 export default function WorkbenchPage() {
   const loc = useLocation();
@@ -28,7 +31,7 @@ export default function WorkbenchPage() {
           items={tabs.map((t) => ({ key: t.key, label: t.label }))}
         />
       ) : null}
-      {activeTab?.key === "cockpits" ? <Cockpit/> : loc.pathname === "/monitor/compute" ? <ComputePage key={activeTab?.key} tab={activeTab?.key ?? "tasks"}/> : loc.pathname === "/monitor/alerts" ? <AlertsPage key={activeTab?.key} tab={activeTab?.key ?? "overview"}/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
+      {activeTab?.key === "cockpits" ? <Cockpit/> : loc.pathname === "/monitor/compute" ? <ComputePage key={activeTab?.key} tab={activeTab?.key ?? "tasks"}/> : loc.pathname === "/monitor/alerts" ? <AlertsPage key={activeTab?.key} tab={activeTab?.key ?? "overview"}/> : loc.pathname === "/service/entry" ? <EntryPage key={activeTab?.key} tab={activeTab?.key ?? "tickets"}/> : loc.pathname === "/service/settings" ? <SettingsPage key={activeTab?.key} tab={activeTab?.key ?? "sla"}/> : loc.pathname === "/service/survey" ? <SurveyPage key={activeTab?.key} tab={activeTab?.key ?? "design"}/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
     </>
   );
 }

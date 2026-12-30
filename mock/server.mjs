@@ -7,6 +7,7 @@ import { getOverview } from "./data/overview.mjs";
 import { getTable } from "./data/tables.mjs";
 import { createP1Mock } from "./p1.mjs";
 import { createP2Store, createP2Handler } from "./data/p2.mjs";
+import { createP3Store, createP3Handler } from "./data/p3.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -210,6 +211,8 @@ function paginate(list, q, sortFields, pk) {
   });
   return { items: sorted.slice((page - 1) * size, page * size), total: sorted.length, page, page_size: size };
 }
+const p3 = createP3Handler({ store: createP3Store(), users: USERS, biz: BIZ, nowIso, paginate });
+const P3_PREFIX = /^\/api\/v1\/(tickets(\/|$)|flows(\/|$)|slas(\/|$)|sla-holidays$|mail-channels(\/|$)|mail-inbox(\/|$)|catalogs(\/|$)|catalog\/templates$|portal\/catalogs(\/|$)|catalog-stats$|surveys(\/|$)|survey-triggers(\/|$)|survey-respondents(\/|$)|survey-followups(\/|$)|satisfaction\/stats$|service\/persons$)/;
 const strip = ({ updated_at, ...rest }) => rest;
 const kw = (q) => (q.get("keyword") || "").trim().toLowerCase();
 
@@ -294,6 +297,15 @@ const server = http.createServer(async (req, res) => {
       if (Number(epoch) !== p1.epoch()) return send("STATE_CONFLICT", null, null, {}, "演示数据轮次已更新，请刷新后重试");
     }
     if (await p2(req, p, q, user, readBody, send)) return;
+  }
+  if (P3_PREFIX.test(p)) {
+    if (req.method !== "GET") {
+      const epoch = req.headers["x-reset-epoch"];
+      if (!req.headers["x-request-id"] || epoch === undefined) return send("BAD_REQUEST");
+      if (!/^\d+$/.test(String(epoch))) return send("BAD_REQUEST");
+      if (Number(epoch) !== p1.epoch()) return send("STATE_CONFLICT", null, null, {}, "演示数据轮次已更新，请刷新后重试");
+    }
+    if (await p3(req, p, q, user, readBody, send)) return;
   }
 
   const cmdbRoute = p === "/api/v1/cmdb/biz" || p === "/api/v1/cmdb/cis" || p.startsWith("/api/v1/cmdb/cis/");
