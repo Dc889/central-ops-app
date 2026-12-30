@@ -5,6 +5,7 @@ COPY src src
 RUN mvn -B verify
 
 FROM eclipse-temurin:21-jre-alpine
+RUN apk add --no-cache nodejs
 WORKDIR /app
 COPY --from=build /app/target/central-ops-1.0.0.jar app.jar
 USER 65534:65534

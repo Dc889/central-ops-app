@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.centralops.p5.P5Sidecar;
 import com.centralops.sys.DemoDataSeeder;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,16 +37,21 @@ class DemoResetRunnerTest {
         when(jdbc.queryForObject(contains("OFFLINE"), eq(Integer.class))).thenReturn(1);
 
         DemoDataSeeder seeder = mock(DemoDataSeeder.class);
-        new DemoResetRunner(jdbc, seeder).run("RJ001", 2);
+        P5Sidecar sidecar = mock(P5Sidecar.class);
+        new DemoResetRunner(jdbc, seeder, sidecar).run("RJ001", 2);
         verify(seeder).ensureP2Seed(2);
         verify(seeder).ensureP3Seed(2);
         verify(seeder).ensureP4Seed(2);
+        verify(seeder).ensureP5Seed(2);
+        verify(sidecar).reset(2);
         assertTrue(sqls.indexOf("DELETE FROM ops.alert_event") < sqls.indexOf("DELETE FROM ops.alert_shield_rule"));
         assertTrue(sqls.indexOf("DELETE FROM ops.mon_task") < sqls.indexOf("DELETE FROM ops.mon_plugin_release"));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.flow_def")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.survey_followup")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.log_clean_rule")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.agent_run")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.vis_datasource")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.gw_access_log")));
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));
@@ -72,7 +78,7 @@ class DemoResetRunnerTest {
         when(jdbc.query(anyString(), any(ResultSetExtractor.class))).thenReturn(2);
         when(jdbc.queryForObject(contains("admin01"), eq(Integer.class))).thenReturn(0);
 
-        new DemoResetRunner(jdbc, mock(DemoDataSeeder.class)).run("RJ002", 2);
+        new DemoResetRunner(jdbc, mock(DemoDataSeeder.class), mock(P5Sidecar.class)).run("RJ002", 2);
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("FAILED")));
         assertTrue(sqls.stream().noneMatch(s -> s.contains("reset_status = 'SUCCESS'")));
