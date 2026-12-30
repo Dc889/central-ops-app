@@ -39,7 +39,7 @@ public class OpenHostsController {
 
         StringBuilder sql = new StringBuilder(
                 """
-                SELECT h.ci_id, h.hostname, h.device_model, m.cluster_id, c.biz_id, h.run_status
+                SELECT h.ci_id, ci.ci_name AS hostname, h.device_model, m.cluster_id, c.biz_id, h.run_status
                 FROM ops.cmdb_host h
                 JOIN ops.cmdb_ci ci ON ci.ci_id = h.ci_id AND ci.deleted = false AND ci.ci_type = 'HOST'
                 JOIN ops.cmdb_module m ON m.module_id = h.module_id AND m.deleted = false

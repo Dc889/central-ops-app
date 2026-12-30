@@ -1,11 +1,11 @@
 package com.centralops.sys;
 
 import com.centralops.common.ApiException;
+import com.centralops.common.DateTimes;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.UserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,17 +68,18 @@ public class AuthService {
                 (rs, i) -> rs.getString(1),
                 userId);
         SessionService.LoginResult issued = sessions.issueBusinessSession(userId, roles, authEpoch, request, response);
+        var now = DateTimes.now();
         jdbc.update(
                 """
                 UPDATE ops.sys_user
                 SET last_login_at = ?, updated_at = ?, updated_by = ?, row_version = row_version + 1
                 WHERE user_id = ?
                 """,
-                OffsetDateTime.now(), OffsetDateTime.now(), userId, userId);
+                now, now, userId, userId);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("user_id", issued.userId());
         data.put("roles", issued.roles());
-        data.put("expire_at", issued.expireAt());
+        data.put("expire_at", DateTimes.formatApi(issued.expireAt()));
         return data;
     }
 

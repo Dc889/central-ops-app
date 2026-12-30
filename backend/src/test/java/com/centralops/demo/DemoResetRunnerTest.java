@@ -40,6 +40,9 @@ class DemoResetRunnerTest {
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("ops.sys_group") && s.contains("deleted = true")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_group_member")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_space")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("reset_status = 'SUCCESS'")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = false")));
     }
