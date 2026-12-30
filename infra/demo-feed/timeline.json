@@ -1,0 +1,17 @@
+{
+  "duration_sec": 600,
+  "tick_sec": 10,
+  "events": [
+    {"id":"clock","minute":0,"at_sec":0,"kind":"clock.reset","params":{"demo_feed":true},"duration_sec":0},
+    {"id":"background","minute":0.5,"at_sec":30,"kind":"background","params":{"demo_feed":true,"volume":"low","metrics":"normal","gateway":"success"},"duration_sec":90},
+    {"id":"heat","minute":2,"at_sec":120,"kind":"compute.ramp","params":{"demo_feed":true,"host":"HOST000001","ci_id":"HOST000001","slot":2,"slot_no":2,"from":60,"to":92},"duration_sec":120},
+    {"id":"hold","minute":4,"at_sec":240,"kind":"compute.hold","params":{"demo_feed":true,"host":"HOST000001","slot":2,"temperature":92},"duration_sec":90},
+    {"id":"errors","minute":4,"at_sec":240,"kind":"logs.error_burst","params":{"demo_feed":true,"log_type":"BASTION","result":"failed","level":"ERROR","account":"demo_feed_account","source_addr":"198.51.100.20","count":6,"window_sec":300},"duration_sec":90},
+    {"id":"gateway","minute":5.5,"at_sec":330,"kind":"gateway.mixed","params":{"demo_feed":true,"outcomes":["success","failure","slow"]},"duration_sec":60},
+    {"id":"agent","minute":5.5,"at_sec":330,"kind":"ai.agent_run","params":{"demo_feed":true},"duration_sec":60},
+    {"id":"ticket","minute":6.5,"at_sec":390,"kind":"service.ticket_flow","params":{"demo_feed":true},"duration_sec":60},
+    {"id":"survey","minute":6.5,"at_sec":390,"kind":"service.survey_submit","params":{"demo_feed":true,"only_if_pending":true},"duration_sec":60},
+    {"id":"cool","minute":7.5,"at_sec":450,"kind":"compute.cool","params":{"demo_feed":true,"host":"HOST000001","slot":2,"from":92,"to":60},"duration_sec":90},
+    {"id":"snapshot","minute":9,"at_sec":540,"kind":"status.snapshot","params":{"demo_feed":true},"duration_sec":60}
+  ]
+}

@@ -151,8 +151,19 @@ export function createCollector(options = {}) {
     Array.from({ length: isDemoHost(host) ? 8 : 4 }, (_, i) => ({ slot_no: i + 1, card_id: host + '-' + (i + 1) })))]));
   let inventoryAt = 0;
   const slots = host => inventory.get(host).map(card => card.slot_no);
-  const temperature = (host, slot) => overrides.get(host + ':' + slot) ??
-    (isDemoHost(host) ? round(58 + slot + Math.sin(sequence / 4 + slot)) : BASE_TEMP);
+  function temperature(host, slot, now = Date.now()) {
+    const key = host + ':' + slot;
+    const ramp = ramps.get(key);
+    if (ramp) {
+      const progress = Math.max(0, Math.min(1, (now - ramp.startMs) / ramp.durationMs));
+      if (progress < 1) return round(ramp.from + (ramp.to - ramp.from) * progress);
+      ramps.delete(key);
+      if (ramp.to === BASE_TEMP) overrides.delete(key);
+      else overrides.set(key, ramp.to);
+    }
+    return overrides.get(key) ??
+      (isDemoHost(host) ? round(58 + slot + Math.sin(sequence / 4 + slot)) : BASE_TEMP);
+  }
   async function refreshInventory() {
     if (!options.cmdbInventory || Date.now() - inventoryAt < 30000) return;
     const rows = await Promise.all(hostIds.map(async host => {
@@ -200,6 +211,7 @@ export function createCollector(options = {}) {
   let tasks = new Map();
   let ackRequests = new Map();
   const overrides = new Map();
+  const ramps = new Map();
   const configuredTasks = (options.tasks ?? []).map((t) => normalizeTask(t, null, hostIds));
 
   function restoreConfiguredTasks() {
@@ -242,6 +254,7 @@ export function createCollector(options = {}) {
     if (next === epoch) return;
     clearPending();
     overrides.clear();
+    ramps.clear();
     inventoryAt = 0;
     epoch = next;
     restoreConfiguredTasks();
@@ -429,7 +442,7 @@ export function createCollector(options = {}) {
           card_no: card,
           slot_no: card,
           card_id,
-          sim_card_temp: temperature(host, card),
+          sim_card_temp: temperature(host, card, now),
           sim_card_util: round(Math.min(100, util)),
           sim_card_mem: round(Math.min(100, 35 + hi * 2 + card * 3 + Math.sin(sequence / 7 + hi + card) * 4)),
           sim_card_power: round(120 + util * 2.2),
@@ -597,7 +610,11 @@ export function createCollector(options = {}) {
   }
 
   function health() {
+    const now = Date.now();
+    for (const ramp of ramps.values()) temperature(ramp.host_id, ramp.card_no, now);
     return {
+      overrides: Object.fromEntries(overrides),
+      ramps: [...ramps.values()].map(ramp => ({ ...ramp })),
       status: !running ? 'stopped' : paused ? 'paused' : lastError ? 'degraded' : 'ok',
       running,
       paused,
@@ -633,13 +650,21 @@ export function createCollector(options = {}) {
   }
 
   function setTemperature(body) {
-    checkFields(body, ['host_id', 'card_no', 'temperature', 'temp', 'target_temp', 'reset', 'ci_id', 'slot_no', 'op', 'scenario']);
+    checkFields(body, ['host_id', 'card_no', 'temperature', 'temp', 'target_temp', 'reset', 'ci_id', 'slot_no', 'op', 'scenario', 'ramp_from', 'ramp_to', 'ramp_sec']);
     const host = body.host_id ?? body.ci_id;
     let card = body.card_no ?? body.slot_no;
     if (body.scenario !== undefined && !/^TEMP-[1-6]$/.test(String(body.scenario))) throw invalid('scenario 无效');
     if (body.op !== undefined && !['HEAT', 'COOL'].includes(body.op)) throw invalid('op 必须为 HEAT 或 COOL');
     const reset = body.reset === true || body.op === 'COOL';
     const values = ['temperature', 'temp', 'target_temp'].filter((k) => body[k] !== undefined);
+    const rampFields = ['ramp_from', 'ramp_to', 'ramp_sec'].filter(k => body[k] !== undefined);
+    if (rampFields.length) {
+      if (rampFields.length !== 3 || reset || values.length) throw invalid('温度曲线须完整指定且不能与瞬时温度或复位混用');
+      for (const k of ['ramp_from', 'ramp_to']) {
+        if (typeof body[k] !== 'number' || !Number.isFinite(body[k]) || body[k] < -40 || body[k] > 150) throw invalid('曲线温度必须为 -40 至 150 之间的数值');
+      }
+      if (typeof body.ramp_sec !== 'number' || !Number.isFinite(body.ramp_sec) || body.ramp_sec <= 0 || body.ramp_sec > 86400) throw invalid('ramp_sec 必须大于 0 且不超过 86400');
+    }
     if (values.length > 1) throw invalid('只能提供一个温度字段');
     if (body.reset === true && body.op === 'HEAT') throw invalid('reset 与 op 冲突');
     if (reset && values.length) throw invalid('复温时不能同时指定温度');
@@ -649,7 +674,10 @@ export function createCollector(options = {}) {
     if (reset) {
       if (host === undefined && card !== undefined) throw invalid('指定 card_no 时必须提供 host_id');
       for (const h of host === undefined ? hostIds : [host]) {
-        for (const c of card === undefined ? slots(h) : [card]) overrides.delete(h + ':' + c);
+        for (const c of card === undefined ? slots(h) : [card]) {
+          overrides.delete(h + ':' + c);
+          ramps.delete(h + ':' + c);
+        }
       }
     } else {
       if (host === undefined) throw invalid('缺少 host_id');
@@ -659,7 +687,12 @@ export function createCollector(options = {}) {
       if (typeof value !== 'number' || !Number.isFinite(value) || value < -40 || value > 150) {
         throw invalid('温度必须为 -40 至 150 之间的数值');
       }
-      overrides.set(host + ':' + card, value);
+      const key = host + ':' + card;
+      overrides.delete(key);
+      ramps.delete(key);
+      if (rampFields.length) {
+        ramps.set(key, { host_id: host, card_no: card, from: body.ramp_from, to: body.ramp_to, startMs: Date.now(), durationMs: body.ramp_sec * 1000 });
+      } else overrides.set(key, value);
     }
     clearPending();
     return health();
@@ -689,7 +722,7 @@ export function createCollector(options = {}) {
     timer = null;
     await requireIdle();
     clearPending();
-    if (body.reset === true) overrides.clear();
+    if (body.reset === true) { overrides.clear(); ramps.clear(); }
     return health();
   }
 
@@ -703,6 +736,7 @@ export function createCollector(options = {}) {
     changeEpoch(next);
     if (body.reset === true) {
       overrides.clear();
+      ramps.clear();
       clearPending();
     }
     if (paused) {
@@ -758,11 +792,11 @@ export function createCollector(options = {}) {
         throw new HttpError(403, 'FORBIDDEN', '控制接口仅接受本机请求');
       }
       const routes = new Map([
-        ['/health', 'GET'], ['/control/temp', 'POST'], ['/control/pause', 'POST'], ['/control/resume', 'POST'],
+        ['/health', 'GET'], ['/control/status', 'GET'], ['/control/temp', 'POST'], ['/control/pause', 'POST'], ['/control/resume', 'POST'],
       ]);
       if (!routes.has(pathname)) throw new HttpError(404, 'NOT_FOUND', '接口不存在');
       if (req.method !== routes.get(pathname)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持');
-      if (pathname === '/health') return send(200, health());
+      if (pathname === '/health' || pathname === '/control/status') return send(200, health());
       const body = await readBody(req);
       const action = controlQueue.then(async () => {
         if (stopping || !running) throw new HttpError(503, 'SERVICE_UNAVAILABLE', '采集端未运行');

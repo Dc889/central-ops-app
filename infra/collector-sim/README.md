@@ -113,6 +113,24 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8095/control/temp -ContentT
 Invoke-RestMethod http://127.0.0.1:8095/health
 ```
 
+## 时间剧本升温
+
+`POST /control/temp` 接受完整的 `ramp_from`、`ramp_to`、`ramp_sec`，分别为起点温度、终点温度和持续秒数。温度范围为 -40～150℃，持续时间须大于 0 且不超过 86400 秒，可使用小数。曲线从控制请求生效时开始，采样按实际经过时间线性插值，不依赖采样次数。
+
+```powershell
+# 60 秒内从 60℃ 升至 96℃，到达后持续保持 96℃。
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8095/control/temp -ContentType 'application/json' -Body '{"host_id":"HOST000004","card_no":2,"ramp_from":60,"ramp_to":96,"ramp_sec":60}'
+Invoke-RestMethod http://127.0.0.1:8095/control/status
+# 保持阶段结束后发送回落请求，30 秒内从 96℃ 降至 60℃。
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8095/control/temp -ContentType 'application/json' -Body '{"host_id":"HOST000004","card_no":2,"ramp_from":96,"ramp_to":60,"ramp_sec":30}'
+```
+
+`GET /control/status` 返回与 `/health` 相同的状态，其中 `overrides` 为以 `host_id:card_no` 为键的瞬时温度覆写，`ramps` 为曲线列表，每项包含 `host_id`、`card_no`、`from`、`to`、`startMs`、`durationMs`。曲线完成后在下次采样或状态查询时清理；终点为 60℃ 时移除覆写并恢复该卡的基准采样，其他终点转换为持续温度覆写。
+
+每张卡独立保存状态。同卡的新曲线替换旧曲线；瞬时温度替换曲线；`reset` 和 `op: COOL` 清除指定范围内的曲线及覆写。曲线字段不能与瞬时温度或复位混用。暂停但不复位时曲线继续按实际时间推进。复位、轮次切换和进程重启清空曲线；dispatch 任务的持久化规则保持有效。
+
+本功能使用采集上报接口 API-M06-027、API-M06-028、API-M06-037，温度控制兼容 TEMP-1～TEMP-6；相关验收场景为 5-06、5-07、5-08。采集器测试验证温度数据与控制行为，告警连续超限及恢复结果须在平台联调验收。
+
 ## 测试
 
 ```powershell
