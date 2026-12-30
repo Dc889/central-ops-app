@@ -6,10 +6,14 @@ import Sources from "./Sources";
 import Reports from "./Reports";
 import Gateway from "./Gateway";
 import GatewayUsage from "./GatewayUsage";
-import { useUser } from "./common";
+import { ErrorFormatter, useUser } from "./common";
+import { runtimeError } from "../workbench/runtimeError";
 import "./p5.css";
 
 export default function P5Page({ page, tab }: { page: string; tab: string }) {
+  return page === "/bi/screens" ? <ErrorFormatter.Provider value={runtimeError}><PageContent page={page} tab={tab}/></ErrorFormatter.Provider> : <PageContent page={page} tab={tab}/>;
+}
+function PageContent({ page, tab }: { page: string; tab: string }) {
   const { admin } = useUser();
   if (page === "/bi/screens") {
     if (tab === "templates") return <Templates />;

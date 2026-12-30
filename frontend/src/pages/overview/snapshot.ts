@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { runtimeError } from "../workbench/runtimeError";
 import { api } from "../../api/client";
 export interface Measure {label:string;value:number}
 export interface Activity {title:string;level:string;time:string}
@@ -9,10 +10,13 @@ export interface Snapshot {
 export function useSnapshot() {
   const [data,setData]=useState<Snapshot>();
   const [error,setError]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [revision,setRevision]=useState(0);
   useEffect(()=>{
     let mounted=true;
-    api.get<Snapshot>("/workbench/overview").then(v=>{if(mounted)setData(v)},()=>{if(mounted)setError("运行数据加载失败")});
+    setError(""); setData(undefined); setLoading(true);
+    api.get<Snapshot>("/workbench/overview").then(v=>{if(mounted)setData(v)},(e: unknown)=>{if(mounted)setError(runtimeError(e))}).finally(()=>{if(mounted)setLoading(false)});
     return ()=>{mounted=false};
-  },[]);
-  return {data,error};
+  },[revision]);
+  return {data,error,loading,reload:()=>setRevision(v=>v+1)};
 }

@@ -1,3 +1,4 @@
+import { runtimeError } from "../workbench/runtimeError";
 import { useEffect, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, InputNumber, Select, Space, Table, Upload } from "antd";
 import { api } from "../../api/client";
@@ -254,7 +255,7 @@ function SourcePreview({ kind, source, onClose }: { kind: Kind; source: Row; onC
           } else if (live) setData({ tables: r.tables, columns: [], rows: [] });
         }
       } catch (e: any) {
-        if (live) setError(e?.errors?.[0]?.msg || e?.message || "请求失败");
+        if (live) setError(runtimeError(e));
       }
     })();
     return () => { live = false; };
