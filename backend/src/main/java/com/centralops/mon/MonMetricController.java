@@ -49,11 +49,24 @@ public class MonMetricController {
     public ApiResponse<Map<String, Object>> series(
             @RequestParam(name = "metric_code") String metricCode,
             @RequestParam(name = "ci_id", required = false) String ciId,
+            @RequestParam(name = "slot_no", required = false) Integer slotNo,
+            @RequestParam(name = "card_id", required = false) String cardId,
             HttpServletRequest request) {
         RequestContext.read(request);
         UserPrincipal user = AuthSupport.requireUser(request);
         access.requireMonMetricsRead(user);
-        return ApiResponse.success(metrics.series(metricCode, ciId), request);
+        return ApiResponse.success(metrics.series(metricCode, ciId, slotNo, cardId), request);
+    }
+
+    @GetMapping("/api/v1/mon/cards/latest")
+    public ApiResponse<Map<String, Object>> cardsLatest(
+            @RequestParam(name = "metric_code", required = false) String metricCode,
+            @RequestParam(name = "ci_ids", required = false) String ciIds,
+            HttpServletRequest request) {
+        RequestContext.read(request);
+        UserPrincipal user = AuthSupport.requireUser(request);
+        access.requireMonMetricsRead(user);
+        return ApiResponse.success(metrics.cardsLatest(metricCode, ciIds), request);
     }
 
     @GetMapping("/api/v1/mon/metrics")
