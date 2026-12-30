@@ -218,7 +218,8 @@ public class IngestService {
             throw new ApiException(ErrorCode.DISPATCH_UNKNOWN);
         }
         Double value = p.get("value") instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : null;
-        Integer slot = p.get("slot_no") instanceof Integer s ? s : null;
+        // Jackson 对 Map 反序列化时整数可能是 Integer 或 Long，统一按 Number 读取，避免单卡 slot_no 被丢成 null。
+        Integer slot = p.get("slot_no") instanceof Number n && n.doubleValue() == n.intValue() ? n.intValue() : null;
         return new Point(taskId, ciId, batch, text(p.get("card_id")), slot, metric, collectedAt, value, target);
     }
 

@@ -8,6 +8,7 @@ import com.centralops.common.PageSupport;
 import com.centralops.common.UserPrincipal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,29 +34,46 @@ public class MonMetricService {
                 Map.of("obj_model", "CARD", "name", "算力卡"));
     }
 
-    public Map<String, Object> series(String metricCode, String ciId) {
+    public Map<String, Object> series(String metricCode, String ciId, Integer slotNo, String cardId) {
         requireMetric(metricCode);
-        String code = metricCode;
-        double base = code.contains("temp") ? 60 : 45;
-        List<Map<String, Object>> points = new ArrayList<>();
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < 30; i++) {
-            Map<String, Object> p = new LinkedHashMap<>();
-            p.put("ts", DateTimes.formatApi(DateTimes.now().minusSeconds((29L - i) * 120)));
-            p.put("value", Math.round((base + Math.sin(i / 3.0) * 6 + (i % 5)) * 10.0) / 10.0);
-            points.add(p);
+        if (slotNo != null && slotNo < 1) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
         }
-        // Prefer real points when present.
-        List<Map<String, Object>> stored = jdbc.queryForList(
+        String cardFilter = blankToNull(cardId);
+        boolean cardScoped = slotNo != null || cardFilter != null;
+
+        List<Map<String, Object>> points = new ArrayList<>();
+        if (!cardScoped) {
+            String code = metricCode;
+            double base = code.contains("temp") ? 60 : 45;
+            for (int i = 0; i < 30; i++) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("ts", DateTimes.formatApi(DateTimes.now().minusSeconds((29L - i) * 120)));
+                p.put("value", Math.round((base + Math.sin(i / 3.0) * 6 + (i % 5)) * 10.0) / 10.0);
+                points.add(p);
+            }
+        }
+
+        StringBuilder sql = new StringBuilder(
                 """
                 SELECT collected_at, value FROM ops.metric_point
                 WHERE metric_code = ? AND (?::text IS NULL OR ci_id = ?) AND deleted = false AND quality = 'GOOD'
-                ORDER BY collected_at DESC LIMIT 30
-                """,
-                metricCode,
-                ciId,
-                ciId);
-        if (!stored.isEmpty()) {
+                """);
+        List<Object> args = new ArrayList<>();
+        args.add(metricCode);
+        args.add(ciId);
+        args.add(ciId);
+        if (slotNo != null) {
+            sql.append(" AND slot_no = ? ");
+            args.add(slotNo);
+        }
+        if (cardFilter != null) {
+            sql.append(" AND card_id = ? ");
+            args.add(cardFilter);
+        }
+        sql.append(" ORDER BY collected_at DESC LIMIT 30");
+        List<Map<String, Object>> stored = jdbc.queryForList(sql.toString(), args.toArray());
+        if (!stored.isEmpty() || cardScoped) {
             points = new ArrayList<>();
             for (int i = stored.size() - 1; i >= 0; i--) {
                 Map<String, Object> row = stored.get(i);
@@ -68,8 +86,83 @@ public class MonMetricService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("metric_code", metricCode);
         out.put("ci_id", ciId);
+        out.put("slot_no", slotNo);
+        out.put("card_id", cardFilter);
         out.put("points", points);
         return out;
+    }
+
+    /** 批量返回各主机每张算力卡指定指标的最新 GOOD 样本。 */
+    public Map<String, Object> cardsLatest(String metricCode, String ciIdsRaw) {
+        String code = blankToNull(metricCode);
+        if (code == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
+        requireMetric(code);
+        List<String> ciIds = parseCiIds(ciIdsRaw);
+
+        StringBuilder sql = new StringBuilder(
+                """
+                SELECT DISTINCT ON (ci_id, slot_no) ci_id, card_id, slot_no, value, collected_at
+                FROM ops.metric_point
+                WHERE metric_code = ? AND deleted = false AND quality = 'GOOD'
+                  AND slot_no IS NOT NULL AND card_id <> '-'
+                """);
+        List<Object> args = new ArrayList<>();
+        args.add(code);
+        if (!ciIds.isEmpty()) {
+            sql.append(" AND ci_id IN (");
+            for (int i = 0; i < ciIds.size(); i++) {
+                if (i > 0) {
+                    sql.append(',');
+                }
+                sql.append('?');
+                args.add(ciIds.get(i));
+            }
+            sql.append(')');
+        }
+        sql.append(" ORDER BY ci_id, slot_no, collected_at DESC");
+
+        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+        List<Map<String, Object>> items = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("ci_id", row.get("ci_id"));
+            item.put("card_id", row.get("card_id"));
+            item.put("slot_no", row.get("slot_no") == null ? null : ((Number) row.get("slot_no")).intValue());
+            item.put("value", row.get("value") == null ? null : ((Number) row.get("value")).doubleValue());
+            item.put("collected_at", DateTimes.formatApi(row.get("collected_at")));
+            items.add(item);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("metric_code", code);
+        out.put("items", items);
+        return out;
+    }
+
+    private static List<String> parseCiIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> ids = new LinkedHashSet<>();
+        for (String part : raw.split(",")) {
+            String id = blankToNull(part);
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        if (ids.size() > 100) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
+        return List.copyOf(ids);
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     public Map<String, Object> list(Integer page, Integer pageSize, String keyword, String category, String objModel, String sort) {
