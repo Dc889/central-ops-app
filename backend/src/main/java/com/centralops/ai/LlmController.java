@@ -34,9 +34,24 @@ public class LlmController {
         UserPrincipal u = writeLlm(request); return ApiResponse.success(service.probe(id, u), request);
     }
 
+    @PostMapping("/api/v1/llm/models/{id}/enable")
+    public ApiResponse<Map<String, Object>> enableModel(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.enableModel(id, u), request);
+    }
+
+    @PostMapping("/api/v1/llm/models/{id}/disable")
+    public ApiResponse<Map<String, Object>> disableModel(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.disableModel(id, u), request);
+    }
+
     @PostMapping("/api/v1/llm/models/{id}/trial")
     public ApiResponse<Map<String, Object>> trial(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest request) {
         UserPrincipal u = writeLlm(request); return ApiResponse.success(service.trial(id, body, u), request);
+    }
+
+    @PostMapping("/api/v1/credentials/{id}/revoke")
+    public ApiResponse<Map<String, Object>> revokeCredential(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.revokeCredential(id, u), request);
     }
 
     @GetMapping("/api/v1/llm/grants")
@@ -72,6 +87,21 @@ public class LlmController {
     public ApiResponse<Map<String, Object>> ratePolicies(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
         RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireLogSecRead(u);
         return ApiResponse.success(service.listRatePolicies(page, pageSize), request);
+    }
+
+    @PostMapping("/api/v1/llm/rate-policies")
+    public ApiResponse<Map<String, Object>> createRatePolicy(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.createRatePolicy(body, u), request);
+    }
+
+    @PostMapping("/api/v1/llm/rate-policies/{id}/enable")
+    public ApiResponse<Map<String, Object>> enableRatePolicy(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.enableRatePolicy(id, u), request);
+    }
+
+    @PostMapping("/api/v1/llm/rate-policies/{id}/disable")
+    public ApiResponse<Map<String, Object>> disableRatePolicy(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = writeLlm(request); return ApiResponse.success(service.disableRatePolicy(id, u), request);
     }
 
     @GetMapping("/api/v1/apps/{id}/credentials")

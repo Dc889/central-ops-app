@@ -70,6 +70,22 @@ public class LlmService {
     }
 
     @Transactional
+    public Map<String, Object> enableModel(String id, UserPrincipal user) {
+        requireModel(id);
+        jdbc.update("UPDATE ops.llm_model SET status='AVAILABLE', updated_by=?, updated_at=?, row_version=row_version+1 WHERE model_id=?",
+                user.userId(), DateTimes.now(), id);
+        return Map.of("id", id, "status", "AVAILABLE");
+    }
+
+    @Transactional
+    public Map<String, Object> disableModel(String id, UserPrincipal user) {
+        requireModel(id);
+        jdbc.update("UPDATE ops.llm_model SET status='DISABLED', updated_by=?, updated_at=?, row_version=row_version+1 WHERE model_id=?",
+                user.userId(), DateTimes.now(), id);
+        return Map.of("id", id, "status", "DISABLED");
+    }
+
+    @Transactional
     public Map<String, Object> trial(String id, Map<String, Object> body, UserPrincipal user) {
         Map<String, Object> model = requireModel(id);
         if (str(body.get("app_id")).isBlank()) throw new ApiException(ErrorCode.VALIDATION_FAILED, "app_id", "应用编码必填");
@@ -222,6 +238,60 @@ public class LlmService {
         return PageSupport.pageData(items, total==null?0:total, p, size);
     }
 
+    @Transactional
+    public Map<String, Object> createRatePolicy(Map<String, Object> body, UserPrincipal user) {
+        if (str(body.get("policy_name")).isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "policy_name", "策略名称必填");
+        }
+        if (!Set.of("RPS", "TXN_TPS", "TOKEN_RATE", "TPM").contains(str(body.get("dimension")))) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "dimension", "限流维度不在允许范围内");
+        }
+        Number limit = body.get("limit_value") instanceof Number n ? n : null;
+        if (limit == null || limit.doubleValue() <= 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "limit_value", "限制值须大于 0");
+        }
+        String id = seq.nextId("QP", "llm_rate", 6);
+        String action = str(body.getOrDefault("action", "REJECT")).isBlank() ? "REJECT" : str(body.get("action"));
+        Object appId = body.get("app_id");
+        jdbc.update(
+                """
+                INSERT INTO ops.llm_rate_policy (
+                  policy_id, policy_name, app_id, dimension, limit_value, quota, action, status,
+                  created_by, updated_by, reset_epoch, updated_at)
+                VALUES (?,?,?,?,?,?::jsonb,?,'ENABLED',?,?,?,?)
+                """,
+                id,
+                str(body.get("policy_name")).trim(),
+                appId == null || str(appId).isBlank() ? null : str(appId),
+                body.get("dimension"),
+                limit,
+                json.jsonb(body.get("quota")),
+                action,
+                user.userId(),
+                user.userId(),
+                user.resetEpoch(),
+                DateTimes.now());
+        return requireRatePolicy(id);
+    }
+
+    @Transactional
+    public Map<String, Object> enableRatePolicy(String id, UserPrincipal user) {
+        requireRatePolicy(id);
+        jdbc.update(
+                "UPDATE ops.llm_rate_policy SET status='ENABLED', row_version=row_version+1, updated_by=?, updated_at=? WHERE policy_id=?",
+                user.userId(), DateTimes.now(), id);
+        return Map.of("id", id, "status", "ENABLED");
+    }
+
+    @Transactional
+    public Map<String, Object> disableRatePolicy(String id, UserPrincipal user) {
+        requireRatePolicy(id);
+        jdbc.update(
+                "UPDATE ops.llm_rate_policy SET status='DISABLED', row_version=row_version+1, updated_by=?, updated_at=? WHERE policy_id=?",
+                user.userId(), DateTimes.now(), id);
+        return Map.of("id", id, "status", "DISABLED");
+    }
+
     public Map<String, Object> listCredentials(String appId) {
         requireApp(appId);
         List<Map<String, Object>> items = jdbc.query(
@@ -242,6 +312,21 @@ public class LlmService {
         requireApp(appId);
         jdbc.update("UPDATE ops.app_credential SET status='REVOKED', updated_at=? WHERE app_id=? AND status='ACTIVE'", DateTimes.now(), appId);
         return issueCredential(appId, user);
+    }
+
+    @Transactional
+    public Map<String, Object> revokeCredential(String id, UserPrincipal user) {
+        List<Map<String, Object>> rows = jdbc.query(
+                "SELECT credential_id FROM ops.app_credential WHERE credential_id=? AND deleted=false",
+                (rs, i) -> Map.of("credential_id", rs.getString(1)),
+                id);
+        if (rows.isEmpty()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        jdbc.update(
+                "UPDATE ops.app_credential SET status='REVOKED', updated_by=?, updated_at=? WHERE credential_id=?",
+                user.userId(), DateTimes.now(), id);
+        return Map.of("id", id, "status", "REVOKED");
     }
 
     private Map<String, Object> issueCredential(String appId, UserPrincipal user) {
@@ -283,6 +368,28 @@ public class LlmService {
     private Map<String, Object> requireApp(String id) {
         List<Map<String, Object>> rows = jdbc.query("SELECT app_id, app_name, status FROM ops.gw_app WHERE app_id=? AND deleted=false",
                 (rs,i)->Map.of("app_id", rs.getString(1), "app_name", rs.getString(2), "status", rs.getString(3)), id);
+        if (rows.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
+        return rows.getFirst();
+    }
+    private Map<String, Object> requireRatePolicy(String id) {
+        List<Map<String, Object>> rows = jdbc.query(
+                "SELECT policy_id, policy_name, app_id, dimension, limit_value, quota, action, status, row_version, updated_at FROM ops.llm_rate_policy WHERE policy_id=? AND deleted=false",
+                (rs, i) -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("policy_id", rs.getString(1));
+                    m.put("policy_name", rs.getString(2));
+                    m.put("app_id", rs.getString(3));
+                    m.put("dimension", rs.getString(4));
+                    m.put("limit_value", rs.getBigDecimal(5) == null ? null : rs.getBigDecimal(5).stripTrailingZeros());
+                    m.put("quota", json.map(rs.getObject(6)));
+                    if (m.get("quota") != null && ((Map<?, ?>) m.get("quota")).isEmpty()) m.put("quota", null);
+                    m.put("action", rs.getString(7));
+                    m.put("status", rs.getString(8));
+                    m.put("row_version", rs.getInt(9));
+                    m.put("updated_at", DateTimes.formatApi(rs.getObject(10)));
+                    return m;
+                },
+                id);
         if (rows.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
         return rows.getFirst();
     }

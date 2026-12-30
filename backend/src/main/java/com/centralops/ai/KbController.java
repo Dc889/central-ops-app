@@ -44,6 +44,11 @@ public class KbController {
         read(request); return ApiResponse.success(service.chunks(id), request);
     }
 
+    @DeleteMapping("/api/v1/kb/docs/{id}")
+    public ApiResponse<Map<String, Object>> deleteDoc(@PathVariable String id, HttpServletRequest request) {
+        UserPrincipal u = write(request); return ApiResponse.success(service.deleteDoc(id, u), request);
+    }
+
     @PostMapping("/api/v1/kb/search")
     public ApiResponse<Map<String, Object>> search(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         UserPrincipal u = writeRead(request); return ApiResponse.success(service.search(body, u), request);

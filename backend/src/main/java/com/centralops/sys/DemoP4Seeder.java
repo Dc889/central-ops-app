@@ -516,6 +516,7 @@ public class DemoP4Seeder {
             {"log_event", 7L},
             {"log_store_fail", 2L},
             {"log_storage_job", 2L},
+            {"log_cluster", 3L},
             {"llm_grant", 2L},
             {"llm_rate", 2L},
             {"gw_app", 2L},

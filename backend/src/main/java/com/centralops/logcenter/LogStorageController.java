@@ -29,6 +29,21 @@ public class LogStorageController {
         read(request); return ApiResponse.success(service.listClusters(page, pageSize), request);
     }
 
+    @PostMapping("/api/v1/log/clusters")
+    public ApiResponse<Map<String, Object>> createCluster(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = write(request); return ApiResponse.success(service.createCluster(body, u), request);
+    }
+
+    @PostMapping("/api/v1/log/clusters/test")
+    public ApiResponse<Map<String, Object>> testCluster(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        write(request); return ApiResponse.success(service.testCluster(body), request);
+    }
+
+    @PostMapping("/api/v1/log/clusters/{id}/set-default")
+    public ApiResponse<Map<String, Object>> setDefaultCluster(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = write(request); return ApiResponse.success(service.setDefaultCluster(id, u), request);
+    }
+
     @GetMapping("/api/v1/log/routes")
     public ApiResponse<Map<String, Object>> routes(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
         read(request); return ApiResponse.success(service.listRoutes(page, pageSize), request);
@@ -37,6 +52,11 @@ public class LogStorageController {
     @GetMapping("/api/v1/log/storage-jobs")
     public ApiResponse<Map<String, Object>> storageJobs(@RequestParam(required=false) Integer page, @RequestParam(name="page_size", required=false) Integer pageSize, HttpServletRequest request) {
         read(request); return ApiResponse.success(service.listStorageJobs(page, pageSize), request);
+    }
+
+    @PostMapping("/api/v1/log/storage-jobs")
+    public ApiResponse<Map<String, Object>> createStorageJob(@RequestBody Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = write(request); return ApiResponse.success(service.createStorageJob(body, u), request);
     }
 
     @GetMapping("/api/v1/log/tier-rules")
@@ -57,12 +77,20 @@ public class LogStorageController {
 
     @PostMapping("/api/v1/log/store-failures/{id}/retry")
     public ApiResponse<Map<String, Object>> retry(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
-        RequestContext.forWrite(request, demo, sessions.currentResetEpoch());
-        UserPrincipal u = AuthSupport.requireUser(request); access.requireLogSecWrite(u);
-        return ApiResponse.success(service.retryStoreFailure(id), request);
+        write(request); return ApiResponse.success(service.retryStoreFailure(id), request);
+    }
+
+    @PostMapping("/api/v1/log/store-failures/{id}/ignore")
+    public ApiResponse<Map<String, Object>> ignore(@PathVariable String id, @RequestBody(required=false) Map<String, Object> body, HttpServletRequest request) {
+        write(request); return ApiResponse.success(service.ignoreStoreFailure(id), request);
     }
 
     private void read(HttpServletRequest request) {
         RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireLogSecRead(u);
+    }
+
+    private UserPrincipal write(HttpServletRequest request) {
+        RequestContext.forWrite(request, demo, sessions.currentResetEpoch());
+        UserPrincipal u = AuthSupport.requireUser(request); access.requireLogSecWrite(u); return u;
     }
 }

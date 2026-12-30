@@ -130,6 +130,17 @@ public class KbService {
         return Map.of("deleted", true);
     }
 
+    @Transactional
+    public Map<String, Object> deleteDoc(String docId, UserPrincipal user) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM ops.kb_doc WHERE doc_id=? AND deleted=false", Integer.class, docId);
+        if (n == null || n < 1) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        jdbc.update("UPDATE ops.kb_chunk SET deleted=true, updated_by=?, updated_at=? WHERE doc_id=?", user.userId(), DateTimes.now(), docId);
+        jdbc.update("UPDATE ops.kb_doc SET deleted=true, updated_by=?, updated_at=? WHERE doc_id=?", user.userId(), DateTimes.now(), docId);
+        return Map.of("deleted", true);
+    }
+
     private Map<String, Object> requireKb(String id) {
         List<Map<String, Object>> rows = jdbc.query("SELECT * FROM ops.kb_base WHERE kb_id=? AND deleted=false", (rs,i)->kbOut(rs), id);
         if (rows.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);

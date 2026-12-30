@@ -55,7 +55,7 @@ class P4GetListTest {
     private final OffsetDateTime now = OffsetDateTime.parse("2026-12-29T09:00:00.000+08:00");
 
     private final LogClusterService clusterService = new LogClusterService(jdbc, json, mock(SeqSupport.class));
-    private final LogStorageService storageService = new LogStorageService(jdbc);
+    private final LogStorageService storageService = new LogStorageService(jdbc, mock(SeqSupport.class), json);
     private final LlmService llmService = new LlmService(jdbc, json, mock(SeqSupport.class));
     private final KbService kbService = new KbService(jdbc, json, mock(SeqSupport.class));
     private final AgentService agentService = new AgentService(jdbc, json, mock(SeqSupport.class));

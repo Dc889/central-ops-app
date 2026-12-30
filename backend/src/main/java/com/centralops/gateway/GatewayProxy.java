@@ -43,7 +43,8 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
             "transfer-encoding",
             "upgrade",
             "host",
-            "content-length");
+            "content-length",
+            "expect");
     private static final Set<String> GW_GET_PATHS = Set.of("/gw/hosts", "/gw/ping");
 
     private final String upstreamBase;
@@ -184,7 +185,11 @@ public final class GatewayProxy implements HttpHandler, AutoCloseable {
                 continue;
             }
             for (String value : values) {
-                builder.header(name, value);
+                try {
+                    builder.header(name, value);
+                } catch (IllegalArgumentException ignored) {
+                    // Java HttpClient 拒收受限头（如 Expect）时跳过，避免整次转发变成 500
+                }
             }
         }
         if (gatewayInternal) {

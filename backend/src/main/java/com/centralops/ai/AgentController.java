@@ -52,6 +52,11 @@ public class AgentController {
         UserPrincipal u = write(request); return ApiResponse.success(service.publish(key, ver, body, u), request);
     }
 
+    @PostMapping("/api/v1/agents/{key}/versions/{ver}/offline")
+    public ApiResponse<Map<String, Object>> offline(@PathVariable String key, @PathVariable String ver, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        UserPrincipal u = write(request); return ApiResponse.success(service.offline(key, ver, body == null ? Map.of() : body, u), request);
+    }
+
     @GetMapping("/api/v1/agents/{key}/versions/{ver}/download")
     public ApiResponse<Map<String, Object>> download(@PathVariable String key, @PathVariable String ver, HttpServletRequest request) {
         RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireAgentWrite(u);
@@ -77,7 +82,12 @@ public class AgentController {
     @GetMapping("/api/v1/agent-runs/{id}")
     public ApiResponse<Map<String, Object>> getRun(@PathVariable String id, HttpServletRequest request) {
         RequestContext.read(request); UserPrincipal u = AuthSupport.requireUser(request); access.requireAgentRead(u);
-        return ApiResponse.success(service.getRun(id), request);
+        Map<String, Object> run = service.getRun(id);
+        boolean ownOnly = u.hasAnyRole("R4") && !u.hasAnyRole("R1", "R6");
+        if (ownOnly && !u.userId().equals(String.valueOf(run.get("user_id")))) {
+            access.denyWithMessage(u, "只能查看本人的运行记录");
+        }
+        return ApiResponse.success(run, request);
     }
 
     @PostMapping("/api/v1/agent-runs/{id}/feedback")
