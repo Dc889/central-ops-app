@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { systemTable } from "./data/system.mjs";
 import { getOverview } from "./data/overview.mjs";
 import { getTable } from "./data/tables.mjs";
+import { createP1Mock } from "./p1.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -98,7 +99,9 @@ function envelope(code, message, data, errors, requestId) {
   return { code, message, data: data ?? null, errors: errors ?? [], request_id: requestId, server_time: nowIso() };
 }
 const STATUS = {
-  OK: 200, UNAUTHENTICATED: 401, LOGIN_FAILED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_FAILED: 422,
+  OK: 200, BAD_REQUEST: 400, UNAUTHENTICATED: 401, LOGIN_FAILED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_FAILED: 422,
+  VERSION_CONFLICT: 409, STATE_CONFLICT: 409, DUPLICATE_NAME: 409, CRED_AMBIGUOUS: 400, IDENTITY_INVALID: 401,
+  COCKPIT_DENIED: 403, METHOD_DENIED: 405,
 };
 const MESSAGE = {
   OK: "成功", UNAUTHENTICATED: "登录已过期，请重新登录", LOGIN_FAILED: "用户名或口令错误",
@@ -174,6 +177,7 @@ function menusFor(user) {
     .filter((m) => m.key !== "cmdb" && (!m.children || m.children.length > 0));
 }
 
+let p1;
 const CI_SORT = new Set(["ci_id", "ci_name", "updated_at"]);
 const BIZ_SORT = new Set(["biz_id", "biz_name", "updated_at"]);
 
@@ -202,15 +206,19 @@ function paginate(list, q, sortFields, pk) {
 const strip = ({ updated_at, ...rest }) => rest;
 const kw = (q) => (q.get("keyword") || "").trim().toLowerCase();
 
+p1 = createP1Mock({ USERS, BIZ, CIS, sessions, password: MOCK_PASSWORD, nowIso, paginate, cookies, readBody });
+
 const server = http.createServer(async (req, res) => {
   const requestId = req.headers["x-request-id"] || crypto.randomUUID();
   const url = new URL(req.url, "http://localhost");
   const send = (code, data, errors, headers = {}) => {
-    res.writeHead(STATUS[code] || 500, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": requestId, ...headers });
+    res.writeHead(STATUS[code] || 500, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": requestId, "X-Reset-Epoch": String(p1.epoch()), ...headers });
     res.end(JSON.stringify(envelope(code, MESSAGE[code] || code, data, errors, requestId)));
   };
   const p = url.pathname;
   const q = url.searchParams;
+
+  if (await p1.handle(req, res, url, send, requestId)) return;
 
   // 进程探活，匿名可访问，与 backend 的 HealthController 一致。
   if (req.method === "GET" && p === "/api/v1/health") {
@@ -226,6 +234,7 @@ const server = http.createServer(async (req, res) => {
     if (!u || u.status !== "ACTIVE" || body.password !== MOCK_PASSWORD) return send("LOGIN_FAILED");
     const sid = crypto.randomUUID();
     sessions.set(sid, u.user_id);
+    p1.audit(u, "LOGIN", "SYS_USER", u.user_id, "SUCCESS", requestId, req);
     const expire = new Date(Date.now() + 8 * 3600 * 1000 + 8 * 3600 * 1000).toISOString().replace("Z", "+08:00");
     return send("OK", { user_id: u.user_id, roles: u.roles, expire_at: expire }, [], { "Set-Cookie": "OPS_SID=" + sid + "; Path=/; HttpOnly; SameSite=Lax" });
   }
@@ -233,6 +242,14 @@ const server = http.createServer(async (req, res) => {
   const user = currentUser(req);
 
   if (req.method === "POST" && p === "/api/v1/auth/logout") {
+    const supplied = req.headers["x-reset-epoch"];
+    const rid = req.headers["x-request-id"];
+    if (!rid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(rid)))
+      return send("BAD_REQUEST", null, [{ code: "BAD_REQUEST", field: "X-Request-Id", msg: "请求头校验失败" }]);
+    if (supplied === undefined || !/^\d+$/.test(String(supplied)))
+      return send("BAD_REQUEST", null, [{ code: "BAD_REQUEST", field: "X-Reset-Epoch", msg: "请求头校验失败" }]);
+    if (Number(supplied) !== p1.epoch())
+      return send("STATE_CONFLICT", null, [{ code: "STATE_CONFLICT", field: "X-Reset-Epoch", msg: "演示轮次不一致" }]);
     const sid = cookies(req).OPS_SID;
     if (sid) sessions.delete(sid);
     return send("OK", { ok: true }, [], { "Set-Cookie": "OPS_SID=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
@@ -245,7 +262,7 @@ const server = http.createServer(async (req, res) => {
     return send("OK", {
       user_id: user.user_id, person_id: user.person_id, name: user.name, roles: user.roles,
       can_handle_entry: false, menus: menusFor(user), perms: user.roles.some((r) => CMDB_READ.has(r)) ? ["cmdb:read"] : [],
-      env: "demo", reset_epoch: 1,
+      env: "demo", reset_epoch: p1.epoch(),
     });
   }
 
