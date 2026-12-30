@@ -3,6 +3,8 @@ import WorkbenchTable from "./WorkbenchTable";
 import { Tabs } from "antd";
 import { useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import { findWorkbench } from "./workbenches";
+import ComputePage from "../monitor/ComputePage";
+import AlertsPage from "../monitor/AlertsPage";
 
 export default function WorkbenchPage() {
   const loc = useLocation();
@@ -26,7 +28,7 @@ export default function WorkbenchPage() {
           items={tabs.map((t) => ({ key: t.key, label: t.label }))}
         />
       ) : null}
-      {activeTab?.key === "cockpits" ? <Cockpit/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
+      {activeTab?.key === "cockpits" ? <Cockpit/> : loc.pathname === "/monitor/compute" ? <ComputePage key={activeTab?.key} tab={activeTab?.key ?? "tasks"}/> : loc.pathname === "/monitor/alerts" ? <AlertsPage key={activeTab?.key} tab={activeTab?.key ?? "overview"}/> : <WorkbenchTable key={loc.pathname + ":" + (activeTab?.key ?? "")} page={loc.pathname} tab={activeTab?.key ?? ""}/>}
     </>
   );
 }
