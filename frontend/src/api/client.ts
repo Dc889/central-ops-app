@@ -87,4 +87,14 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body: body ?? {} }),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body: body ?? {} }),
   delete: <T>(path: string, body?: unknown) => request<T>("DELETE", path, { body }),
+  del: <T>(path: string, query?: Query) => request<T>("DELETE", path, { query }),
 };
+
+// 将接口错误整理为可直接展示的文字：优先使用字段明细。
+export function describeError(e: unknown): string {
+  if (e instanceof ApiError) {
+    const detail = e.errors.map((x) => x.msg).filter(Boolean);
+    return detail.length ? detail.join("；") : e.message;
+  }
+  return "请求失败，请重试";
+}

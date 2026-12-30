@@ -6,6 +6,7 @@ import { systemTable } from "./data/system.mjs";
 import { getOverview } from "./data/overview.mjs";
 import { getTable } from "./data/tables.mjs";
 import { createP1Mock } from "./p1.mjs";
+import { createP2Store, createP2Handler } from "./data/p2.mjs";
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 // 模拟账号口令仅用于研发期 Mock，可用环境变量覆盖。
@@ -90,6 +91,10 @@ const CIS = [
 ];
 
 const sessions = new Map(); // sid -> user_id
+const p2 = createP2Handler({
+  store: createP2Store(), hosts: HOSTS, biz: BIZ, users: USERS, nowIso,
+  paginate: (list, q, fields, pk) => paginate(list, q, fields, pk),
+});
 
 function nowIso() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -100,12 +105,14 @@ function envelope(code, message, data, errors, requestId) {
 }
 const STATUS = {
   OK: 200, BAD_REQUEST: 400, UNAUTHENTICATED: 401, LOGIN_FAILED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_FAILED: 422,
-  VERSION_CONFLICT: 409, STATE_CONFLICT: 409, DUPLICATE_NAME: 409, CRED_AMBIGUOUS: 400, IDENTITY_INVALID: 401,
+  VERSION_CONFLICT: 409, STATE_CONFLICT: 409, DUPLICATE_NAME: 409, IN_USE: 409, CRED_AMBIGUOUS: 400, IDENTITY_INVALID: 401,
   COCKPIT_DENIED: 403, METHOD_DENIED: 405,
 };
 const MESSAGE = {
   OK: "成功", UNAUTHENTICATED: "登录已过期，请重新登录", LOGIN_FAILED: "用户名或口令错误",
   FORBIDDEN: "您没有权限执行此操作", NOT_FOUND: "对象不存在", VALIDATION_FAILED: "参数校验失败",
+  BAD_REQUEST: "请求无法处理", VERSION_CONFLICT: "数据已被他人修改，请刷新后重试", STATE_CONFLICT: "当前状态不允许此操作",
+  DUPLICATE_NAME: "名称或编码已存在", IN_USE: "对象已被引用，不能执行此操作",
 };
 
 function cookies(req) {
@@ -211,9 +218,9 @@ p1 = createP1Mock({ USERS, BIZ, CIS, sessions, password: MOCK_PASSWORD, nowIso, 
 const server = http.createServer(async (req, res) => {
   const requestId = req.headers["x-request-id"] || crypto.randomUUID();
   const url = new URL(req.url, "http://localhost");
-  const send = (code, data, errors, headers = {}) => {
+  const send = (code, data, errors, headers = {}, message) => {
     res.writeHead(STATUS[code] || 500, { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": requestId, "X-Reset-Epoch": String(p1.epoch()), ...headers });
-    res.end(JSON.stringify(envelope(code, MESSAGE[code] || code, data, errors, requestId)));
+    res.end(JSON.stringify(envelope(code, message || MESSAGE[code] || code, data, errors, requestId)));
   };
   const p = url.pathname;
   const q = url.searchParams;
@@ -276,6 +283,17 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && p.startsWith("/api/v1/system/")) {
     const rows = systemTable(p.slice("/api/v1/system/".length), USERS);
     return rows ? send("OK", rows) : send("NOT_FOUND");
+  }
+
+  // 演示环境写请求须带 X-Request-Id 与当前轮次 X-Reset-Epoch（接口契约 1.3）。
+  if (/^\/api\/v1\/(mon\/|alerts(\/|$)|alert-shields(\/|$)|alert-enrich-rules(\/|$))/.test(p)) {
+    if (req.method !== "GET") {
+      const epoch = req.headers["x-reset-epoch"];
+      if (!req.headers["x-request-id"] || epoch === undefined) return send("BAD_REQUEST");
+      if (!/^\d+$/.test(String(epoch))) return send("BAD_REQUEST");
+      if (Number(epoch) !== p1.epoch()) return send("STATE_CONFLICT", null, null, {}, "演示数据轮次已更新，请刷新后重试");
+    }
+    if (await p2(req, p, q, user, readBody, send)) return;
   }
 
   const cmdbRoute = p === "/api/v1/cmdb/biz" || p === "/api/v1/cmdb/cis" || p.startsWith("/api/v1/cmdb/cis/");
