@@ -49,6 +49,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         seedPeopleAndUsers();
         seedBizTopology();
         seedConfigurationItems();
+        seedRelations();
+        seedPendingPerson();
         seedDemoControl();
         LOG.info("P1 day-1 demo data ready");
     }
@@ -304,6 +306,44 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
     }
 
+    private void seedRelations() {
+        OffsetDateTime now = OffsetDateTime.now(TZ);
+        Object[][] relations = {
+                {"REL-SVC000001", "SVC000001", "HOST000001", "RUNS_ON"},
+                {"REL-SVC000002", "SVC000002", "HOST000002", "RUNS_ON"},
+                {"REL-SVC000003", "SVC000003", "HOST000004", "RUNS_ON"},
+                {"REL-SVC000004", "SVC000004", "HOST000005", "RUNS_ON"},
+                {"REL-SVC000005", "SVC000005", "HOST000009", "RUNS_ON"},
+                {"REL-SVC000006", "SVC000006", "HOST000010", "RUNS_ON"},
+                {"REL-HOST000001", "HOST000001", "NET000002", "CONNECTS_TO"},
+                {"REL-HOST000004", "HOST000004", "NET000001", "CONNECTS_TO"},
+                {"REL-HOST000008", "HOST000008", "NET000001", "CONNECTS_TO"}
+        };
+        for (Object[] row : relations) {
+            jdbc.update(
+                    """
+                    INSERT INTO ops.cmdb_relation (
+                        rel_id, src_ci_id, dst_ci_id, rel_type, valid_from, source, reset_epoch
+                    ) VALUES (?, ?, ?, ?, ?, 'SYNC', ?)
+                    """,
+                    row[0], row[1], row[2], row[3], now, EPOCH);
+        }
+    }
+
+    private void seedPendingPerson() {
+        jdbc.update(
+                """
+                INSERT INTO ops.cmdb_person (
+                    person_id, name, emp_no, email, person_type, company_id, func_group_id,
+                    sponsor_user_id, onboard_role, admin_created, presence_status, reset_epoch
+                ) VALUES (
+                    'P000100', '待开账号', 'E000100', 'pending01@example.com', 'INTERNAL',
+                    'CO-001', 'FG-001', 'admin01', 'R7', true, 'READY', ?
+                )
+                """,
+                EPOCH);
+    }
+
     private void seedDemoControl() {
         jdbc.update(
                 """
@@ -314,3 +354,4 @@ public class DemoDataSeeder implements ApplicationRunner {
                 OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, TZ));
     }
 }
+
