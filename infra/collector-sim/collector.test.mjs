@@ -63,6 +63,73 @@ function point(batch, host, card, metric = 'sim_card_temp') {
   return batch.points.find((p) => p.ci_id === host && p.slot_no === card && p.metric_code === metric);
 }
 
+test('默认清单包含 19 台主机、124 张卡及故事线主机全部指标', async (t) => {
+  const expected = [
+    'HOST000001', 'HOST000002', 'HOST000003', 'HOST000004', 'HOST000005', 'HOST000006', 'HOST000007',
+    ...Array.from({ length: 12 }, (_, i) => 'HOST' + String(101 + i).padStart(6, '0')),
+  ];
+  assert.deepEqual([...DEFAULT_HOSTS].sort(), expected);
+  assert.deepEqual(optionsFromEnv([], {}).hosts, DEFAULT_HOSTS);
+  const f = await fixture(t);
+  const c = await f.start();
+  await c.cycle();
+  const batch = f.received.at(-1).body;
+  assert.deepEqual(batch.hosts.map(h => h.host_id).sort(), expected);
+  assert.equal(batch.hosts.reduce((n, h) => n + h.cards.length, 0), 124);
+  assert.equal(batch.points.length, 496);
+  for (const host of batch.hosts) {
+    const count = Number(host.host_id.slice(4)) >= 101 ? 8 : 4;
+    assert.deepEqual(host.cards.map(c => c.slot_no), Array.from({ length: count }, (_, i) => i + 1));
+    assert.deepEqual(host.system, batch.system);
+    for (const metric of ['cpu_util', 'mem_util']) {
+      assert.ok(Number.isFinite(host.system[metric]) && host.system[metric] >= 0 && host.system[metric] <= 100);
+    }
+    for (const card of host.cards) {
+      for (const metric of ['sim_card_temp', 'sim_card_util', 'sim_card_mem', 'sim_card_power']) {
+        const p = point(batch, host.host_id, card.slot_no, metric);
+        assert.equal(p.card_id, card.card_id);
+        assert.equal(p.value, card[metric]);
+        assert.ok(Number.isFinite(p.value));
+        if (metric === 'sim_card_temp') assert.ok(count === 4 ? p.value === 60 : p.value >= 58 && p.value <= 67);
+        if (metric === 'sim_card_util' || metric === 'sim_card_mem') assert.ok(p.value >= 0 && p.value <= 100);
+        if (metric === 'sim_card_power') assert.ok(p.value > 0);
+      }
+    }
+  }
+});
+
+test('HOST000003 各卡槽支持升温、独立恢复、拒绝非法卡槽及重启采集', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start();
+  for (const slot of [1, 2, 3, 4]) {
+    assert.equal((await control(c, '/control/temp', {
+      ci_id: 'HOST000003', slot_no: slot, op: 'HEAT',
+    })).status, 200);
+    await c.cycle();
+    const batch = f.received.at(-1).body;
+    for (const host of batch.hosts.filter(h => ['HOST000001', 'HOST000002', 'HOST000003'].includes(h.host_id))) {
+      for (const card of host.cards) {
+        assert.equal(point(batch, host.host_id, card.slot_no).value,
+          host.host_id === 'HOST000003' && card.slot_no === slot ? 92 : 60);
+      }
+    }
+    assert.equal((await control(c, '/control/temp', {
+      host_id: 'HOST000003', card_no: 5, temperature: 99,
+    })).status, 422);
+    assert.deepEqual(c.health().hosts.HOST000003.temperature_overrides, { [slot]: 92 });
+    assert.equal((await control(c, '/control/temp', {
+      ci_id: 'HOST000003', slot_no: slot, op: 'COOL',
+    })).status, 200);
+    await c.cycle();
+    assert.equal(point(f.received.at(-1).body, 'HOST000003', slot).value, 60);
+  }
+  await c.stop();
+  const restarted = await f.start();
+  await restarted.cycle();
+  assert.equal(f.received.at(-1).body.hosts.reduce((n, h) => n + h.cards.length, 0), 124);
+  for (const slot of [1, 2, 3, 4]) assert.equal(point(f.received.at(-1).body, 'HOST000003', slot).value, 60);
+});
+
 test('系统采样读取 CPU 时间差、内存与负载均值', () => {
   let times = { user: 100, nice: 0, sys: 50, idle: 350, irq: 0 };
   const sample = createSystemSampler({
@@ -105,7 +172,8 @@ test('上报地址与启动参数', () => {
 
 test('周期推送两批数据，升温仅影响指定算力卡，复温恢复 60℃', async (t) => {
   const f = await fixture(t);
-  const c = await f.start({ token: 'test-service-token', intervalMs: 60 }, true);
+  const hosts = ['HOST000004', 'HOST000005', 'HOST000006', 'HOST000007'];
+  const c = await f.start({ hosts, token: 'test-service-token', intervalMs: 60 }, true);
   await until(() => c.health().reported_batches >= 1);
   await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 2, temperature: 92 });
   const hotStart = f.received.length;
@@ -118,7 +186,7 @@ test('周期推送两批数据，升温仅影响指定算力卡，复温恢复 6
   assert.equal(baseline.headers.authorization, 'Bearer test-service-token');
   assert.equal(baseline.headers['x-reset-epoch'], '1');
   assert.match(baseline.headers['x-request-id'], /^[0-9a-f-]{36}$/);
-  assert.deepEqual(baseline.body.hosts.map((h) => h.host_id), DEFAULT_HOSTS);
+  assert.deepEqual(baseline.body.hosts.map((h) => h.host_id), hosts);
   assert.equal(baseline.body.points.length, 64);
   assert.ok(baseline.body.points.filter((p) => p.metric_code === 'sim_card_temp').every((p) => p.value === 60));
   assert.equal(baseline.body.system.mem_total_bytes, os.totalmem());
