@@ -33,7 +33,8 @@ class DemoDataSeederIdempotentTest {
         when(jdbc.update(anyString())).thenAnswer(capture);
 
         DemoP3Seeder p3 = mock(DemoP3Seeder.class);
-        new DemoDataSeeder(jdbc, passwords, "secret", p3).run(new DefaultApplicationArguments());
+        DemoP4Seeder p4 = mock(DemoP4Seeder.class);
+        new DemoDataSeeder(jdbc, passwords, "secret", p3, p4).run(new DefaultApplicationArguments());
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_role") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().anyMatch(s -> s.contains("cmdb_relation") && s.contains("ON CONFLICT")), sqls.toString());
@@ -42,5 +43,6 @@ class DemoDataSeederIdempotentTest {
         assertTrue(sqls.stream().anyMatch(s -> s.contains("SPACE-001") && s.contains("ON CONFLICT")), sqls.toString());
         assertTrue(sqls.stream().noneMatch(s -> s.contains("COUNT(*) FROM ops.sys_role")), "must not short-circuit on existing roles");
         org.mockito.Mockito.verify(p3).ensureP3Seed(1);
+        org.mockito.Mockito.verify(p4).ensureP4Seed(1);
     }
 }

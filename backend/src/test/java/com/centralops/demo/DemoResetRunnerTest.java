@@ -39,10 +39,13 @@ class DemoResetRunnerTest {
         new DemoResetRunner(jdbc, seeder).run("RJ001", 2);
         verify(seeder).ensureP2Seed(2);
         verify(seeder).ensureP3Seed(2);
+        verify(seeder).ensureP4Seed(2);
         assertTrue(sqls.indexOf("DELETE FROM ops.alert_event") < sqls.indexOf("DELETE FROM ops.alert_shield_rule"));
         assertTrue(sqls.indexOf("DELETE FROM ops.mon_task") < sqls.indexOf("DELETE FROM ops.mon_plugin_release"));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.flow_def")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.survey_followup")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.log_clean_rule")));
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.agent_run")));
 
         assertTrue(sqls.stream().anyMatch(s -> s.contains("paused = true")));
         assertTrue(sqls.stream().anyMatch(s -> s.contains("DELETE FROM ops.sys_session")));

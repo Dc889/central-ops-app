@@ -174,6 +174,54 @@ public class AccessGuard {
         requireRoles(user, "R1");
     }
 
+    public void requireLogSecRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R6");
+    }
+
+    public void requireLogSecWrite(UserPrincipal user) {
+        requireRoles(user, "R6");
+    }
+
+    public void requireLogOpsRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireLogIngest(UserPrincipal user) {
+        requireRoles(user, "R1", "R6");
+    }
+
+    public void requireLlmRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireLlmWrite(UserPrincipal user) {
+        requireRoles(user, "R6");
+    }
+
+    public void requireAppWrite(UserPrincipal user) {
+        requireRoles(user, "R1", "R6");
+    }
+
+    public void requireKbRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireKbWrite(UserPrincipal user) {
+        requireRoles(user, "R6");
+    }
+
+    public void requireAgentRead(UserPrincipal user) {
+        requireRoles(user, "R1", "R4", "R6");
+    }
+
+    public void requireAgentWrite(UserPrincipal user) {
+        requireRoles(user, "R6");
+    }
+
+    public void requireAgentRun(UserPrincipal user) {
+        requireRoles(user, "R4", "R6");
+    }
+
     private void deny(UserPrincipal user, String objectType, String objectId, String action, String... roles) {
         HttpServletRequest request = currentRequest();
         if (request == null) {
