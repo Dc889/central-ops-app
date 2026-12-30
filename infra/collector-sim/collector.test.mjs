@@ -1,0 +1,345 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  createCollector, createSystemSampler, resolveTarget, optionsFromEnv, DEFAULT_HOSTS,
+} from './collector.mjs';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(predicate, timeout = 4000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await predicate()) return;
+    await sleep(10);
+  }
+  throw new Error('等待条件超时');
+}
+
+async function fixture(t, handler = () => ({})) {
+  const received = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks).toString('utf8');
+    const entry = {
+      method: req.method, url: req.url, headers: req.headers, raw,
+      body: raw ? JSON.parse(raw) : null,
+    };
+    received.push(entry);
+    const result = (await handler(entry, received)) ?? {};
+    res.writeHead(result.status ?? 200, { 'Content-Type': 'application/json', ...(result.headers ?? {}) });
+    res.end(JSON.stringify(result.body ?? { code: 'OK', data: {} }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const collectors = [];
+  t.after(async () => {
+    for (const c of collectors) await c.stop();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  async function start(options = {}, periodic = false) {
+    const c = createCollector({ target: url, controlPort: 0, intervalMs: 40, retryBaseMs: 20, ...options });
+    collectors.push(c);
+    await c.start({ periodic });
+    return c;
+  }
+  return { received, url, start };
+}
+
+async function control(c, pathname, body) {
+  const res = await fetch(c.controlUrl + pathname, pathname === '/health' ? {} : {
+    method: 'POST',
+    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+function point(batch, host, card, metric = 'sim_card_temp') {
+  return batch.points.find((p) => p.ci_id === host && p.slot_no === card && p.metric_code === metric);
+}
+
+test('系统采样读取 CPU 时间差、内存与负载均值', () => {
+  let times = { user: 100, nice: 0, sys: 50, idle: 350, irq: 0 };
+  const sample = createSystemSampler({
+    cpus: () => [{ times: { ...times } }],
+    totalmem: () => 1000,
+    freemem: () => 250,
+    loadavg: () => [1.25, 2.5, 3.75],
+    uptime: () => 120.8,
+  });
+  times = { user: 160, nice: 0, sys: 70, idle: 370, irq: 0 };
+  assert.deepEqual(sample(), {
+    cpu_util: 80,
+    mem_util: 75,
+    mem_total_bytes: 1000,
+    mem_free_bytes: 250,
+    cpu_count: 1,
+    load_avg: { '1m': 1.25, '5m': 2.5, '15m': 3.75 },
+    uptime: 120,
+  });
+
+  const actual = createSystemSampler()();
+  assert.ok(actual.cpu_util >= 0 && actual.cpu_util <= 100);
+  assert.ok(actual.mem_util >= 0 && actual.mem_util <= 100);
+  assert.equal(actual.mem_total_bytes, os.totalmem());
+  assert.equal(actual.cpu_count, os.cpus().length);
+  for (const value of Object.values(actual.load_avg)) assert.ok(Number.isFinite(value) && value >= 0);
+});
+
+test('上报地址与启动参数', () => {
+  assert.equal(resolveTarget('http://127.0.0.1:8080').href, 'http://127.0.0.1:8080/api/v1/ingest/metrics');
+  assert.equal(resolveTarget('http://127.0.0.1:4010/api/v1').href, 'http://127.0.0.1:4010/api/v1/ingest/metrics');
+  assert.equal(resolveTarget('http://127.0.0.1:4010/test').href, 'http://127.0.0.1:4010/test');
+  assert.throws(() => resolveTarget('file:///tmp/data'));
+  const env = { COLLECTOR_TARGET: 'http://127.0.0.1:4010', INTERVAL_MS: '500' };
+  assert.equal(optionsFromEnv([], env).target, env.COLLECTOR_TARGET);
+  assert.equal(optionsFromEnv(['--target', 'http://127.0.0.1:8080'], env).target, 'http://127.0.0.1:8080');
+  assert.equal(Number(optionsFromEnv([], {}).intervalMs), 2000);
+  assert.throws(() => createCollector({ intervalMs: 0 }));
+});
+
+test('周期推送两批数据，升温仅影响指定算力卡，复温恢复 60℃', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start({ token: 'test-service-token', intervalMs: 60 }, true);
+  await until(() => c.health().reported_batches >= 1);
+  await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 2, temperature: 92 });
+  const hotStart = f.received.length;
+  await until(() => f.received.length >= hotStart + 2);
+  await control(c, '/control/pause', {});
+
+  const baseline = f.received[0];
+  assert.equal(baseline.method, 'POST');
+  assert.equal(baseline.url, '/api/v1/ingest/metrics');
+  assert.equal(baseline.headers.authorization, 'Bearer test-service-token');
+  assert.equal(baseline.headers['x-reset-epoch'], '1');
+  assert.match(baseline.headers['x-request-id'], /^[0-9a-f-]{36}$/);
+  assert.deepEqual(baseline.body.hosts.map((h) => h.host_id), DEFAULT_HOSTS);
+  assert.equal(baseline.body.points.length, 64);
+  assert.ok(baseline.body.points.filter((p) => p.metric_code === 'sim_card_temp').every((p) => p.value === 60));
+  assert.equal(baseline.body.system.mem_total_bytes, os.totalmem());
+
+  const hot = f.received.slice(hotStart, hotStart + 2);
+  assert.ok(hot[1].body.sequence > hot[0].body.sequence);
+  assert.notEqual(hot[0].body.batch_id, hot[1].body.batch_id);
+  for (const { body, headers } of hot) {
+    assert.equal(headers['x-request-id'], body.batch_id);
+    assert.match(body.collected_at, /^\d{4}-\d{2}-\d{2}T.*\+08:00$/);
+    for (const host of body.hosts) {
+      assert.equal(host.cards.length, 4);
+      assert.deepEqual(host.system, body.system);
+      for (const card of host.cards) {
+        const expected = host.host_id === 'HOST000004' && card.card_no === 2 ? 92 : 60;
+        assert.equal(card.sim_card_temp, expected);
+        const p = point(body, host.host_id, card.card_no);
+        assert.deepEqual(p, {
+          task_id: 'TASK-COLLECTOR-SIM',
+          dispatch_batch: 1,
+          ci_id: host.host_id,
+          card_id: host.host_id + '-' + card.card_no,
+          slot_no: card.card_no,
+          metric_code: 'sim_card_temp',
+          collected_at: body.collected_at,
+          value: expected,
+        });
+        for (const metric of ['sim_card_util', 'sim_card_mem']) {
+          const value = point(body, host.host_id, card.card_no, metric).value;
+          assert.ok(value >= 0 && value <= 100);
+        }
+        assert.ok(point(body, host.host_id, card.card_no, 'sim_card_power').value > 0);
+      }
+    }
+  }
+
+  let health = (await control(c, '/health')).body;
+  assert.equal(health.running, true);
+  assert.equal(health.paused, true);
+  assert.equal(health.reported_batches, f.received.length);
+  assert.deepEqual(health.hosts.HOST000004.temperature_overrides, { '2': 92 });
+
+  await control(c, '/control/temp', { host_id: 'HOST000005', card_no: 1, temperature: 88 });
+  await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 2, reset: true });
+  health = c.health();
+  assert.deepEqual(health.hosts.HOST000004.temperature_overrides, {});
+  assert.deepEqual(health.hosts.HOST000005.temperature_overrides, { '1': 88 });
+
+  await control(c, '/control/temp', { reset: true });
+  await control(c, '/control/resume', {});
+  await until(() => {
+    const last = f.received.at(-1)?.body;
+    return last && last.sequence > hot[1].body.sequence
+      && last.points.filter((p) => p.metric_code === 'sim_card_temp').every((p) => p.value === 60);
+  });
+});
+
+test('控制接口拒绝非法参数并保持原状态', async (t) => {
+  const f = await fixture(t);
+  const c = await f.start();
+  assert.equal((await control(c, '/control/temp', { host_id: 'HOST999999', card_no: 2, temperature: 92 })).status, 404);
+  assert.equal((await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 5, temperature: 92 })).status, 422);
+  assert.equal((await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 2, temperature: '92' })).status, 422);
+  assert.equal((await control(c, '/control/temp', { temperature: 92 })).status, 422);
+  const bad = await fetch(c.controlUrl + '/control/temp', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{',
+  });
+  assert.equal(bad.status, 400);
+  const cross = await fetch(c.controlUrl + '/control/pause', { method: 'POST', headers: { Origin: 'http://example.invalid' } });
+  assert.equal(cross.status, 403);
+  assert.equal((await fetch(c.controlUrl + '/control/pause')).status, 405);
+  await control(c, '/control/temp', { scenario: 'TEMP-2', ci_id: 'HOST000004', slot_no: 2, op: 'HEAT' });
+  assert.deepEqual(c.health().hosts.HOST000004.temperature_overrides, { '2': 92 });
+  await control(c, '/control/temp', { scenario: 'TEMP-2', ci_id: 'HOST000004', slot_no: 2, op: 'COOL' });
+  assert.deepEqual(c.health().hosts.HOST000004.temperature_overrides, {});
+});
+
+test('暂停等待在途上报，暂停期间不上报，恢复后切换轮次', async (t) => {
+  let release;
+  let hold = true;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const f = await fixture(t, async () => {
+    if (hold) await gate;
+    return {};
+  });
+  t.after(() => release());
+  const c = await f.start({ intervalMs: 30 }, true);
+  await until(() => f.received.length === 1);
+  let pauseDone = false;
+  const pausing = control(c, '/control/pause', { reset: true }).then((r) => { pauseDone = true; return r; });
+  await until(() => c.health().paused);
+  await sleep(50);
+  assert.equal(pauseDone, false);
+  hold = false;
+  release();
+  assert.equal((await pausing).status, 200);
+
+  const count = f.received.length;
+  await control(c, '/control/pause');
+  await c.cycle();
+  await sleep(120);
+  assert.equal(f.received.length, count);
+
+  await control(c, '/control/temp', { host_id: 'HOST000004', card_no: 2, temperature: 92 });
+  assert.equal((await control(c, '/control/resume', { reset_epoch: 0 })).status, 422);
+  assert.equal(c.health().paused, true);
+  const resumed = await control(c, '/control/resume', { reset_epoch: 2 });
+  assert.equal(resumed.body.paused, false);
+  await until(() => f.received.length > count);
+  const last = f.received.at(-1);
+  assert.equal(last.headers['x-reset-epoch'], '2');
+  assert.equal(point(last.body, 'HOST000004', 2).value, 60);
+});
+
+test('上报失败后按原报文退避重试，接收端恢复后继续上报', async (t) => {
+  let fail = true;
+  const f = await fixture(t, () => fail ? { status: 503, body: { code: 'SERVICE_UNAVAILABLE' } } : {});
+  const c = await f.start({ retryBaseMs: 100, retryMaxMs: 400, maxRetries: 2, intervalMs: 30 }, true);
+  await until(() => f.received.length >= 4);
+  assert.equal(c.health().running, true);
+  assert.equal(c.health().status, 'degraded');
+  assert.equal(c.health().reported_batches, 0);
+  assert.equal(f.received[0].raw, f.received[1].raw);
+  assert.equal(f.received[0].headers['x-request-id'], f.received[1].headers['x-request-id']);
+  assert.equal(f.received[1].raw, f.received[2].raw);
+  assert.notEqual(f.received[2].body.batch_id, f.received[3].body.batch_id);
+  assert.equal(c.health().discarded_batches, 1);
+
+  fail = false;
+  await until(() => c.health().reported_batches >= 1);
+  assert.equal(c.health().status, 'ok');
+});
+
+test('连接失败与请求超时不会使采集端退出', async (t) => {
+  const f = await fixture(t, async () => {
+    await sleep(120);
+    return {};
+  });
+  const c = await f.start({ timeoutMs: 30, retryBaseMs: 10 });
+  await c.cycle();
+  assert.equal(c.health().running, true);
+  assert.equal(c.health().last_error, '指标上报失败：请求超时');
+
+  const closed = http.createServer();
+  await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+  const port = closed.address().port;
+  await new Promise((resolve) => closed.close(resolve));
+  const other = await f.start({ target: 'http://127.0.0.1:' + port });
+  await other.cycle();
+  assert.equal(other.health().status, 'degraded');
+  assert.equal((await control(other, '/health')).status, 200);
+});
+
+test('dispatch 模式执行下发、回执、映射与停止，并在重启后恢复任务', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-sim-'));
+  const stateFile = path.join(dir, 'state.json');
+  let commands = {
+    HOST000004: [{
+      task_id: 'TASK-A', dispatch_batch: 1, op: 'START', interval_sec: 2,
+      plugin_id: 'PL000001', plugin_version: '1.0.0',
+      params: { obj_model: 'CARD', metric_map: [
+        { raw_metric: 'sim_card_temp', metric_code: 'gpu_temp' },
+        { raw_metric: 'sim_card_util', metric_code: 'accel_util' },
+        { raw_metric: 'sim_card_mem', metric_code: 'accel_mem' },
+        { raw_metric: 'sim_card_power', metric_code: 'accel_power' },
+      ] },
+    }],
+    HOST000006: [{
+      task_id: 'TASK-CPU', dispatch_batch: 1, op: 'START', interval_sec: 2,
+      plugin_id: 'PLG000003', plugin_version: '1.0.0', params: {},
+    }],
+    HOST000007: [{
+      task_id: 'TASK-BAD', dispatch_batch: 1, op: 'START', interval_sec: 2,
+      plugin_id: 'PL000002', params: { metric_map: [{ raw_metric: 'unknown', metric_code: 'unknown' }] },
+    }],
+  };
+  const f = await fixture(t, (entry) => {
+    const url = new URL(entry.url, 'http://localhost');
+    if (url.pathname === '/api/v1/ingest/dispatches') {
+      return { body: { code: 'OK', data: { items: commands[url.searchParams.get('ci_id')] ?? [] } } };
+    }
+    if (url.pathname === '/api/v1/ingest/dispatch-acks') {
+      commands[entry.body.ci_id] = (commands[entry.body.ci_id] ?? []).filter((x) => x.task_id !== entry.body.task_id);
+      return { body: { code: 'OK', data: { accepted: true } } };
+    }
+    return {};
+  });
+  let restarted;
+  try {
+    const c = await f.start({ mode: 'dispatch', stateFile, intervalMs: 2000 });
+    await c.cycle();
+    const metrics = () => f.received.filter((r) => r.url === '/api/v1/ingest/metrics');
+    const acks = f.received.filter((r) => r.url === '/api/v1/ingest/dispatch-acks');
+    assert.equal(acks.length, 3);
+    assert.equal(acks.find((a) => a.body.task_id === 'TASK-BAD').body.result, 'FAILED');
+    assert.equal(metrics().length, 2);
+
+    const cardBatch = metrics().find((m) => m.body.points[0].task_id === 'TASK-A').body;
+    assert.equal(cardBatch.points.length, 16);
+    assert.equal(point(cardBatch, 'HOST000004', 2, 'gpu_temp').value, 60);
+    const cpu = metrics().find((m) => m.body.points[0].task_id === 'TASK-CPU').body.points;
+    assert.deepEqual(cpu.map((p) => [p.metric_code, p.card_id]), [['cpu_util', '-'], ['mem_util', '-']]);
+    await c.stop();
+
+    restarted = await f.start({ mode: 'dispatch', stateFile, intervalMs: 2000 });
+    await control(restarted, '/control/temp', { host_id: 'HOST000004', card_no: 2, temperature: 92 });
+    await restarted.cycle();
+    assert.equal(metrics().length, 4);
+    const hot = metrics().slice(2).find((m) => m.body.points[0].task_id === 'TASK-A').body;
+    assert.equal(point(hot, 'HOST000004', 2, 'gpu_temp').value, 92);
+
+    commands.HOST000004 = [{ task_id: 'TASK-A', dispatch_batch: 1, op: 'STOP' }];
+    await restarted.cycle();
+    assert.equal(metrics().length, 4);
+    assert.deepEqual(restarted.health().active_tasks.map((x) => x.task_id), ['TASK-CPU']);
+
+    await control(restarted, '/control/pause', { reset: true });
+    await control(restarted, '/control/resume', { reset_epoch: 2 });
+    assert.equal(restarted.health().reset_epoch, 2);
+  } finally {
+    if (restarted) await restarted.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
