@@ -25,7 +25,19 @@ function chartData(rows:Row[],group:string,field:string) {
   for(const row of rows) totals.set(String(row[group]),(totals.get(String(row[group])) ?? 0)+Number(row[field]));
   return Array.from(totals,([label,value])=>({label,value}));
 }
-function Chart({title,points,line=false}:{title:string;points:Point[];line?:boolean}) {
+function timeTicks(count:number) {
+  const all=Array.from({length:count},(_,i)=>i);
+  if(count<=6) return new Set(all);
+  const candidates=[5,6].map(size=>Array.from({length:size},(_,k)=>Math.round(k*(count-1)/(size-1))));
+  const unevenness=(ticks:number[])=>{
+    const gaps=ticks.slice(1).map((v,i)=>v-ticks[i]);
+    return (Math.max(...gaps)-Math.min(...gaps))/((count-1)/(ticks.length-1));
+  };
+  candidates.sort((a,b)=>unevenness(a)-unevenness(b));
+  return new Set(candidates[0]);
+}
+function Chart({title,points,line=false,timeAxis=false}:{title:string;points:Point[];line?:boolean;timeAxis?:boolean}) {
+  const ticks=timeAxis ? timeTicks(points.length) : null;
   const max=Math.max(1,...points.map(p=>p.value));
   const x=(i:number)=>(i+0.5)*390/points.length+32;
   const y=(n:number)=>100-n/max*72;
@@ -33,8 +45,9 @@ function Chart({title,points,line=false}:{title:string;points:Point[];line?:bool
     {[28,64,100].map(y=><line key={y} x1="28" y1={y} x2="428" y2={y} stroke="#e1e6ed"/>)}
     {line && <polyline fill="none" stroke="#24649b" strokeWidth="2.5" points={points.map((p,i)=>x(i)+","+y(p.value)).join(" ")}/>}
     {points.map((p,i)=><g key={p.label}>
+      {timeAxis && <title>{p.label} · {format(p.value)} 条</title>}
       {line?<circle cx={x(i)} cy={y(p.value)} r="3" fill="#24649b"/>:<rect x={x(i)-12} y={y(p.value)} width="24" height={100-y(p.value)} fill="#507da0"/>}
-      <text x={x(i)} y={y(p.value)-8}>{format(p.value)}</text><text x={x(i)} y="120">{p.label.includes(" ")?p.label.slice(11,16):p.label}</text>
+      <text x={x(i)} y={y(p.value)-8}>{format(p.value)}</text>{(!ticks || ticks.has(i)) && <text x={x(i)} y="120">{p.label.includes(" ")?p.label.slice(11,16):p.label}</text>}
     </g>)}</svg></figure>;
 }
 function Knowledge({section}:{section:Section}) {
@@ -83,7 +96,7 @@ function Content({data,page,tab}:{data:Data;page:string;tab:string}) {
     {data.related && <><h3>{data.related.title}</h3><GridTable grid={data.related}/></>}
     {knowledge && kb && data.details?.[kb.id] && <Knowledge key={kb.id} section={data.details[kb.id]}/>}
     {(log || tab==="analysis" || tab==="usage") && <div className="wb-charts">
-      {log && <><Chart title="日志量趋势" line points={chartData(rows,"时间","同类日志数").reverse()}/><Chart title="级别分布" points={chartData(rows,"级别","同类日志数")}/><Chart title="ERROR 排行" points={chartData(rows.filter(row=>row["级别"]==="ERROR"),"主机","同类日志数").sort((a,b)=>b.value-a.value)}/></>}
+      {log && <><Chart title="日志量趋势" line timeAxis points={chartData(rows,"时间","同类日志数").reverse()}/><Chart title="级别分布" points={chartData(rows,"级别","同类日志数")}/><Chart title="ERROR 排行" points={chartData(rows.filter(row=>row["级别"]==="ERROR"),"主机","同类日志数").sort((a,b)=>b.value-a.value)}/></>}
       {tab==="analysis" && <><Chart title="告警趋势" line points={chartData(rows,"时间","告警数").reverse()}/><Chart title="业务分布" points={chartData(rows,"业务","告警数")}/><Chart title="级别分布" points={chartData(rows,"级别","告警数")}/></>}
       {tab==="usage" && <Chart title="调用量趋势" line points={chartData(rows,"时间","请求总次数").reverse()}/>}
     </div>}

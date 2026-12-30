@@ -47,3 +47,22 @@ it.each([
   expect(drawer.getByRole("heading",{name:title})).toBeVisible();
   expect(drawer.getAllByText(value).length).toBeGreaterThan(0);
 });
+
+it.each([1,5,6,7,12,24])("日志量趋势 %i 个时间点保留首尾刻度及完整数值",async count=>{
+  const source=getTable("/logs/explore","dashboard");
+  const rows=Array.from({length:count},(_,i)=>({
+    ...source.rows[0],id:String(i+1), "时间":"2027-01-01 "+String(count-1-i).padStart(2,"0")+":15:00","同类日志数":100+i
+  }));
+  installFetch({"GET /api/v1/workbench/tables":()=>({status:200,code:"OK",data:{...source,rows,total:rows.length}})});
+  render(<WorkbenchTable page="/logs/explore" tab="dashboard"/>);
+  const chart=await screen.findByRole("img",{name:"日志量趋势"});
+  const ticks=Array.from(chart.querySelectorAll("text[y='120']"),el=>el.textContent);
+  if(count<=6) expect(ticks).toHaveLength(count);
+  else expect([5,6]).toContain(ticks.length);
+  expect(ticks[0]).toBe("00:15");
+  expect(ticks[ticks.length-1]).toBe(String(count-1).padStart(2,"0")+":15");
+  const values=Array.from(chart.querySelectorAll("text:not([y='120'])"),el=>el.textContent);
+  expect(values).toEqual(rows.map(row=>String(row["同类日志数"])).reverse());
+  expect(chart.querySelectorAll("circle")).toHaveLength(count);
+  expect(Array.from(chart.querySelectorAll("title"),el=>el.textContent)).toEqual([...rows].reverse().map(row=>row["时间"]+" · "+row["同类日志数"]+" 条"));
+});

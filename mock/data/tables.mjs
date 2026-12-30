@@ -99,6 +99,17 @@ details(kb,"文档分段",i=>make(["分段编号","文档","内容"],[id("SEG"),
 details(agents,"调试对话",i=>make(["发言方","内容"],[["操作人","助手"],["如何开展"+documents[i]+"？",notes[i],"怎样记录处理结果？","在关联工单登记检查时间、节点和恢复结果。"]],4));
 details(datasets,"预览数据",i=>make(["时间","所属业务",visuals[i]], [at,biz,[48,32,57,21,50,35]]));
 export function getTable(page,tab) {
-  return data.get(page + ":" + (tab || "")) ?? null;
+  const table = data.get(page + ":" + (tab || "")) ?? null;
+  if (table && table === tickets) {
+    const now = new Date();
+    const date = [String(now.getFullYear()).padStart(4,"0"),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+    const onCurrentDay = value => date + value.slice(10);
+    for (const row of tickets.rows) {
+      row["提交时间"] = onCurrentDay(row["提交时间"]);
+      row["更新时间"] = onCurrentDay(row["更新时间"]);
+      for (const detail of tickets.details[row.id].rows) detail["时间"] = onCurrentDay(detail["时间"]);
+    }
+  }
+  return table;
 }
 

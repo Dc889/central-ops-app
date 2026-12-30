@@ -15,7 +15,8 @@ export function getOverview(cis) {
   const tickets = ticketRows.map(row => ({ title:row["服务项"], level:row["工单状态"], time:row["提交时间"] }));
   const active = alertRows.filter(row => row["状态"] !== "已恢复");
   const levels = ["严重","重要","次要"].map(label => ({label,value:active.filter(row => row["级别"] === label).length}));
-  const today = new Date().toLocaleDateString("sv-SE");
+  const now = new Date();
+  const today = [String(now.getFullYear()).padStart(4,"0"),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
   const load = businesses.map(label=>{
     const subset = online.filter(n=>n.business===label);
     return {label,value:subset.length ? Math.round(subset.reduce((a,n)=>a+n.gpu,0)/subset.length) : 0};
