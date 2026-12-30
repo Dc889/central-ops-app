@@ -95,7 +95,7 @@ export default function Gateway() {
         <Button type="primary" disabled={!meta.apps.some((a: Row) => a.is_member && a.status === "ACTIVE")} onClick={() => startRequest(section === "catalog" ? selected : [])}>申请接口权限</Button>}
       <Button onClick={() => void reload()}>刷新</Button>
     </div>
-    {list.error && <Alert type="error" showIcon message={list.error} className="p5-mb" />}
+    {list.error && <Alert type="error" showIcon message="网关数据暂未接入" className="p5-mb" />}
     {section === "catalog" && <>
       <div className="p5-toolbar">
         <Input.Search allowClear placeholder="搜索接口名称或路径" value={keyword} onChange={e => setKeyword(e.target.value)} style={{ width: 280 }} />
@@ -256,7 +256,7 @@ function Approval({ id, meta, apis, onClose, onSaved }: { id: string; meta: Row;
     if (ds.some(d => d.decision === "REJECTED" && !d.comment.trim())) { message.error("驳回时须填写意见"); return; }
     void run(async () => { await api.post("/gw/requests/" + id + "/approve", { row_version: r.row_version, items: ds }); onSaved(); }, "审批结果已提交");
   }}>提交审批结果</Button>}>
-    {detail.error && <Alert type="error" showIcon message={detail.error} />}
+    {detail.error && <Alert type="error" showIcon message="申请详情暂时无法获取" />}
     {r && <>
       <Descriptions bordered size="small" column={2} items={[
         { key: "no", label: "申请编号", children: r.request_no },
@@ -324,7 +324,7 @@ function Credentials({ app, meta, onClose }: { app: Row; meta: Row; onClose: () 
     setSecret(r.secret); await list.reload();
   });
   return <Drawer open width={850} title={"凭证管理 - " + app.app_name} onClose={onClose}>
-    {list.error && <Alert type="error" showIcon message={list.error} />}
+    {list.error && <Alert type="error" showIcon message="凭证数据暂时无法获取" />}
     {secret && <Alert className="p5-mb" type="warning" showIcon message="新凭证仅显示一次，关闭后无法再次查看" description={<Typography.Text copyable code>{secret}</Typography.Text>} closable onClose={() => setSecret(null)} />}
     {has("R6") && <div className="p5-toolbar">
       {rows.some(c => c.kind === "APP" && c.status === "ACTIVE")

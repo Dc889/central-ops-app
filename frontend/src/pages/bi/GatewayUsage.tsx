@@ -67,11 +67,11 @@ export default function GatewayUsage() {
       <span className="p5-spacer" />
       <Button type="primary" loading={data.loading} onClick={() => setRefresh(v => v + 1)}>刷新统计</Button>
     </div>
-    {(data.error || meta.error) && <Alert type="error" showIcon message={data.error || meta.error} className="p5-mb" />}
+    {(data.error || meta.error) && <Alert type="error" showIcon message="网关数据暂未接入" className="p5-mb" />}
     <dl className="p5-kpis">
-      <div><dt>调用总数</dt><dd>{num(s?.total ?? 0)}</dd></div>
-      <div><dt>成功调用</dt><dd>{num((s?.total ?? 0) - (s?.errors ?? 0))}</dd></div>
-      <div><dt>失败调用</dt><dd className={s?.errors ? "p5-bad" : undefined}>{num(s?.errors ?? 0)}</dd></div>
+      <div><dt>调用总数</dt><dd>{num(s?.total)}</dd></div>
+      <div><dt>成功调用</dt><dd>{num(s?.total != null && s?.errors != null ? s.total - s.errors : null)}</dd></div>
+      <div><dt>失败调用</dt><dd className={s?.errors ? "p5-bad" : undefined}>{num(s?.errors)}</dd></div>
       <div><dt>可用率</dt><dd>{pct(s?.availability)}</dd></div>
       <div><dt>平均耗时</dt><dd>{ms(s?.latency_avg)}</dd></div>
       <div><dt>P95 耗时</dt><dd>{ms(s?.latency_p95)}</dd></div>
@@ -105,7 +105,7 @@ export default function GatewayUsage() {
         { title: "调用应用", dataIndex: "app_id", width: 140, render: n.app },
         { title: "接口", key: "api", render: (_, l) => <span><code>{l.method}</code> {l.api_id ? n.api(l.api_id) : l.path}</span> },
         { title: "结果", dataIndex: "status", width: 110, render: v => <span className={v >= 400 ? "p5-bad" : undefined}>{v < 400 ? "成功" : "失败"} {v}</span> },
-        { title: "失败原因", dataIndex: "deny_reason", width: 170, render: v => v ? REASONS[v] || v : "—" },
+        { title: "失败原因", dataIndex: "deny_reason", width: 170, render: v => v ? REASONS[v] || "调用失败" : "—" },
         { title: "耗时", dataIndex: "latency_ms", width: 100, align: "right", sorter: false, render: ms },
         { title: "操作", key: "op", width: 90, fixed: "right", render: (_, l) => <Act onClick={() => setDetail(l)}>查看详情</Act> },
       ]} />
@@ -119,7 +119,7 @@ export default function GatewayUsage() {
         { key: "mode", label: "凭证类型", children: detail.cred_mode === "APP" ? "应用凭证" : detail.cred_mode === "USER" ? "个人令牌" : "未识别" },
         { key: "ip", label: "来源 IP", children: detail.client_ip || "—" },
         { key: "status", label: "调用结果", children: <span className={detail.status >= 400 ? "p5-bad" : undefined}>HTTP {detail.status}</span> },
-        { key: "reason", label: "失败原因", children: detail.deny_reason ? REASONS[detail.deny_reason] || detail.deny_reason : "—" },
+        { key: "reason", label: "失败原因", children: detail.deny_reason ? REASONS[detail.deny_reason] || "调用失败" : "—" },
         { key: "latency", label: "耗时", children: ms(detail.latency_ms) },
       ]} />
       <div className="p5-section">请求参数</div>
