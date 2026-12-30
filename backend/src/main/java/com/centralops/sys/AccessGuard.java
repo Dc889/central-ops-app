@@ -1,14 +1,28 @@
 package com.centralops.sys;
 
 import com.centralops.common.ApiException;
+import com.centralops.common.AuditService;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.UserPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Component
 public class AccessGuard {
+    private final AuditService audits;
+
+    public AccessGuard(AuditService audits) {
+        this.audits = audits;
+    }
+
     public void requireRoles(UserPrincipal user, String... roles) {
         if (!user.hasAnyRole(roles)) {
+            deny(user, "ACCESS", null, "FORBIDDEN", roles);
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }
@@ -31,11 +45,33 @@ public class AccessGuard {
 
     public void requireNonGuest(UserPrincipal user) {
         if (!user.hasAnyRole("R1", "R2", "R3", "R4", "R5", "R6", "R7")) {
+            deny(user, "ACCESS", null, "FORBIDDEN", "R1", "R2", "R3", "R4", "R5", "R6", "R7");
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }
 
     public void requireTicketOptions(UserPrincipal user) {
         requireRoles(user, "R1", "R4", "R5", "R7");
+    }
+
+    private void deny(UserPrincipal user, String objectType, String objectId, String action, String... roles) {
+        HttpServletRequest request = currentRequest();
+        if (request == null) {
+            return;
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("required_roles", Arrays.asList(roles));
+        detail.put("path", request.getRequestURI());
+        detail.put("method", request.getMethod());
+        String target = objectId == null ? request.getRequestURI() : objectId;
+        audits.denied(user, objectType, target, action, detail, request);
+    }
+
+    private static HttpServletRequest currentRequest() {
+        var attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof ServletRequestAttributes servletAttrs) {
+            return servletAttrs.getRequest();
+        }
+        return null;
     }
 }

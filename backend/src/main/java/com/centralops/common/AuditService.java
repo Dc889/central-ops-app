@@ -3,8 +3,6 @@ package com.centralops.common;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,8 +10,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AuditService {
-    private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
-
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -52,7 +48,7 @@ public class AuditService {
                 objectType,
                 objectId,
                 action,
-                OffsetDateTime.now(TZ),
+                DateTimes.now(),
                 result,
                 clientIp,
                 requestId,

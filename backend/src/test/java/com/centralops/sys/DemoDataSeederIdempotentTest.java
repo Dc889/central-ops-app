@@ -1,0 +1,42 @@
+package com.centralops.sys;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+class DemoDataSeederIdempotentTest {
+    @Test
+    void seedSqlIsConflictSafeForUpgradePath() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        PasswordEncoder passwords = mock(PasswordEncoder.class);
+        when(passwords.encode(anyString())).thenReturn("hash");
+
+        List<String> sqls = new ArrayList<>();
+        Answer<Integer> capture = invocation -> {
+            Object first = invocation.getArgument(0);
+            if (first instanceof String sql) {
+                sqls.add(sql);
+            }
+            return 0;
+        };
+        when(jdbc.update(anyString(), any(Object[].class))).thenAnswer(capture);
+        when(jdbc.update(anyString())).thenAnswer(capture);
+
+        new DemoDataSeeder(jdbc, passwords, "secret").run(new DefaultApplicationArguments());
+
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("sys_role") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("cmdb_relation") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().anyMatch(s -> s.contains("P000100") && s.contains("ON CONFLICT")), sqls.toString());
+        assertTrue(sqls.stream().noneMatch(s -> s.contains("COUNT(*) FROM ops.sys_role")), "must not short-circuit on existing roles");
+    }
+}

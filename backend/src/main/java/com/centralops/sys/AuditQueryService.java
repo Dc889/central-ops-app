@@ -1,13 +1,12 @@
 package com.centralops.sys;
 
 import com.centralops.common.ApiException;
+import com.centralops.common.DateTimes;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.PageSupport;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.sql.Timestamp;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +17,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AuditQueryService {
-    private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
     private static final Set<String> SORT_FIELDS = Set.of("occurred_at", "updated_at", "created_at", "audit_id");
 
     private final JdbcTemplate jdbc;
@@ -124,13 +122,13 @@ public class AuditQueryService {
                     row.put("object_type", rs.getString("object_type"));
                     row.put("object_id", rs.getString("object_id"));
                     row.put("action", rs.getString("action"));
-                    row.put("occurred_at", toOffset(rs.getObject("occurred_at")));
+                    row.put("occurred_at", DateTimes.formatApi(rs.getObject("occurred_at")));
                     row.put("result", rs.getString("result"));
                     row.put("client_ip", rs.getString("client_ip"));
                     row.put("request_id", rs.getString("request_id"));
                     row.put("reset_epoch", rs.getInt("reset_epoch"));
                     row.put("detail", parseDetail(rs.getString("detail")));
-                    row.put("created_at", toOffset(rs.getObject("created_at")));
+                    row.put("created_at", DateTimes.formatApi(rs.getObject("created_at")));
                     return row;
                 },
                 pageArgs.toArray());
@@ -151,7 +149,7 @@ public class AuditQueryService {
                 """,
                 (rs, i) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
-                    OffsetDateTime occurred = toOffset(rs.getObject("occurred_at"));
+                    OffsetDateTime occurred = DateTimes.toApi(rs.getObject("occurred_at"));
                     String result = rs.getString("result");
                     row.put("id", rs.getString("audit_id"));
                     row.put("time", occurred == null ? null : occurred.toLocalDateTime().toString().replace('T', ' '));
@@ -188,22 +186,6 @@ public class AuditQueryService {
         } catch (Exception ex) {
             return Map.of();
         }
-    }
-
-    private static OffsetDateTime toOffset(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof OffsetDateTime odt) {
-            return odt;
-        }
-        if (value instanceof Timestamp ts) {
-            return ts.toInstant().atOffset(TZ);
-        }
-        if (value instanceof java.time.LocalDateTime ldt) {
-            return ldt.atOffset(TZ);
-        }
-        return null;
     }
 
     private static String moduleLabel(String objectType) {

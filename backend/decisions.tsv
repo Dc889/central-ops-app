@@ -7,3 +7,6 @@ ts	phase	decision	why	evidence	result
 2026-12-30T00:45:00.000Z	auth	会话 Cookie OPS_SID 存摘要	IF-02 校验 auth_epoch 与吊销时间	sys_session.session_digest=SHA-256	登出即时失效
 2026-12-30T01:30:00.000Z	p1-b	补齐 M01 用户角色审计与 M02 CMDB 读写	切片 P1-B；系统页对齐 /api/v1/system/*	User/Role/Audit/Cmdb Controllers	verify:p1 与 curl 实测
 2026-12-30T01:30:00.000Z	cmdb-write	CI 创建更新下线与关系维护作为协议扩展入口	03 清单仅定义有限 PATCH；任务要求完整 CRUD	POST/PATCH/DELETE /cmdb/cis 与 /cmdb/relations	待正式变更单确认是否并入 03
+2026-12-30T01:40:00.000Z	datetime	API 时间字段统一 formatApi +08:00	与 server_time 对齐，避免 JDBC Timestamp 出 +00:00	DateTimes.formatApi	verify-p1-full datetime 校验
+2026-12-30T01:40:00.000Z	seed	DemoDataSeeder 改为 ON CONFLICT 幂等补齐	旧库升级缺关系与 P000100	全量种子按主键 DO NOTHING	启动后关系 0→9 复测通过
+2026-12-30T01:40:00.000Z	audit	AccessGuard 越权调用 AuditService.denied	C05 拒绝调用需落审计	RequestContextHolder 取当前请求	P1F-09 通过

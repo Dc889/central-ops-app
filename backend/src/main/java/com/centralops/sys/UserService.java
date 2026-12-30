@@ -2,12 +2,12 @@ package com.centralops.sys;
 
 import com.centralops.common.ApiException;
 import com.centralops.common.AuditService;
+import com.centralops.common.DateTimes;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.PageSupport;
 import com.centralops.common.UserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
-    private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
     private static final Set<String> SORT_FIELDS = Set.of("updated_at", "user_id", "username", "status");
     private static final Set<String> VALID_ROLES = Set.of("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8");
     private static final Set<String> OPTION_PURPOSES =
@@ -187,7 +186,7 @@ public class UserService {
         String email = (String) person.get("email");
         String userId = deriveUserId(email, personId);
         int epoch = sessions.currentResetEpoch();
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         jdbc.update(
                 """
                 INSERT INTO ops.sys_user (
@@ -248,7 +247,7 @@ public class UserService {
         if (isLastActiveAdmin(userId)) {
             throw new ApiException(ErrorCode.LAST_ADMIN);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.sys_user
@@ -304,7 +303,7 @@ public class UserService {
         }
         boolean hasPassword = user.get("password_hash") != null;
         String nextStatus = hasPassword ? "ACTIVE" : "PENDING_ACTIVE";
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.sys_user
@@ -329,7 +328,7 @@ public class UserService {
         if (!"PENDING_ACTIVE".equals(user.get("status"))) {
             throw new ApiException(ErrorCode.STATE_CONFLICT);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         jdbc.update(
                 """
                 UPDATE ops.sys_activation
@@ -361,7 +360,7 @@ public class UserService {
                 throw new ApiException(ErrorCode.LAST_ADMIN);
             }
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int epoch = sessions.currentResetEpoch();
         jdbc.update(
                 """
@@ -425,7 +424,7 @@ public class UserService {
         }
         Map<String, Object> user = lockUser(userId);
         assertRowVersion(user, rowVersion);
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.sys_user
@@ -445,7 +444,7 @@ public class UserService {
     }
 
     private Map<String, Object> issueActivation(String userId, String operatorId) {
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         String activationId = "ACT-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         OffsetDateTime expireAt = now.plusDays(3);
         jdbc.update(
@@ -463,7 +462,7 @@ public class UserService {
                 operatorId);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("activation_id", activationId);
-        data.put("expire_at", expireAt);
+        data.put("expire_at", DateTimes.formatApi(expireAt));
         return data;
     }
 
@@ -548,9 +547,9 @@ public class UserService {
         row.put("auth_epoch", rs.getInt("auth_epoch"));
         row.put("reassigned_epoch", rs.getInt("reassigned_epoch"));
         row.put("can_handle_entry", rs.getBoolean("can_handle_entry"));
-        row.put("last_login_at", rs.getObject("last_login_at"));
+        row.put("last_login_at", DateTimes.formatApi(rs.getObject("last_login_at")));
         row.put("row_version", rs.getInt("row_version"));
-        row.put("updated_at", rs.getObject("updated_at"));
+        row.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
         row.put("name", rs.getString("name"));
         return row;
     }

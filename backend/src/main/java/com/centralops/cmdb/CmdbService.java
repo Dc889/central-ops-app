@@ -2,13 +2,13 @@ package com.centralops.cmdb;
 
 import com.centralops.common.ApiException;
 import com.centralops.common.AuditService;
+import com.centralops.common.DateTimes;
 import com.centralops.common.ErrorCode;
 import com.centralops.common.PageSupport;
 import com.centralops.common.UserPrincipal;
 import com.centralops.sys.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CmdbService {
-    private static final ZoneOffset TZ = ZoneOffset.ofHours(8);
     private static final Set<String> CI_SORT_FIELDS = Set.of("ci_id", "ci_name", "updated_at");
     private static final Set<String> BIZ_SORT_FIELDS =
             Set.of("biz_id", "biz_name", "updated_at", "biz_level", "lifecycle");
@@ -90,7 +89,7 @@ public class CmdbService {
                         row.put(col, rs.getObject(col));
                     }
                     row.put("row_version", rs.getInt("row_version"));
-                    row.put("updated_at", rs.getObject("updated_at"));
+                    row.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
                     return row;
                 },
                 pageArgs.toArray());
@@ -169,7 +168,7 @@ public class CmdbService {
         if (level == null || !BIZ_LEVELS.contains(level) || lifecycle == null || !LIFECYCLES.contains(lifecycle)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.cmdb_biz
@@ -195,7 +194,7 @@ public class CmdbService {
                                 row.put(col, rs.getObject(col));
                             }
                             row.put("row_version", rs.getInt("row_version"));
-                            row.put("updated_at", rs.getObject("updated_at"));
+                            row.put("updated_at", DateTimes.formatApi(rs.getObject("updated_at")));
                             return row;
                         },
                         bizId)
@@ -538,7 +537,7 @@ public class CmdbService {
             throw new ApiException(ErrorCode.STATE_CONFLICT);
         }
         int epoch = sessions.currentResetEpoch();
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         jdbc.update(
                 """
                 INSERT INTO ops.cmdb_ci (ci_id, ci_type, ci_name, reset_epoch, created_by, updated_by, updated_at)
@@ -578,7 +577,7 @@ public class CmdbService {
         if (ciName == null || ciName.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.cmdb_ci
@@ -619,7 +618,7 @@ public class CmdbService {
         if (((Number) current.get("row_version")).intValue() != rowVersion) {
             throw new ApiException(ErrorCode.VERSION_CONFLICT);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         String ciType = (String) current.get("ci_type");
         if ("OFFLINE".equalsIgnoreCase(mode) && "HOST".equals(ciType)) {
             jdbc.update(
@@ -696,7 +695,7 @@ public class CmdbService {
             throw new ApiException(ErrorCode.VERSION_CONFLICT);
         }
         ensureUserExists(ownerUserId);
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         int updated = jdbc.update(
                 """
                 UPDATE ops.cmdb_netdev
@@ -738,7 +737,7 @@ public class CmdbService {
             throw new ApiException(ErrorCode.STATE_CONFLICT);
         }
         String relId = "REL-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         jdbc.update(
                 """
                 INSERT INTO ops.cmdb_relation (
@@ -767,7 +766,7 @@ public class CmdbService {
         if (found.isEmpty()) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        OffsetDateTime now = OffsetDateTime.now(TZ);
+        OffsetDateTime now = DateTimes.now();
         jdbc.update(
                 """
                 UPDATE ops.cmdb_relation
@@ -993,7 +992,7 @@ public class CmdbService {
                 "REL-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
                 ciId,
                 hostCiId,
-                OffsetDateTime.now(TZ),
+                DateTimes.now(),
                 epoch,
                 operatorId,
                 operatorId);
