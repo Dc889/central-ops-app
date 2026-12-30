@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, message,
 } from "antd";
@@ -9,6 +9,9 @@ import {
   CATEGORY, COLLECT_STATE, DEVICE_MODELS, ENABLE_STATUS, LEVEL, OBJ_MODEL, PLUGIN_STATUS, PLUGIN_TYPE, POLICY_TYPE,
   TARGET_DISPATCH, TASK_STATUS, VALUE_TYPE, dash, fmtTime, label, options,
 } from "./dict";
+import { LiveRefreshBar, LiveRefreshProvider, useLiveMark, useLiveTask } from "./LiveRefresh";
+import MetricChart, { fetchSeries, type SeriesPoint } from "./MetricChart";
+import ComputeOverview from "./ComputeOverview";
 import "./monitor.css";
 
 interface Metric {
@@ -40,18 +43,28 @@ const abnormal = (text: string) => <span className={/失败|异常|中断|部分
 
 function useHosts() {
   const [hosts, setHosts] = useState<CiItem[]>([]);
-  useEffect(() => {
-    api.get<Page<CiItem>>("/cmdb/cis", { ci_type: "HOST", page: 1, page_size: 100 }).then((p) => setHosts(p.items)).catch(() => setHosts([]));
+  const load = useCallback(async () => {
+    try {
+      const p = await api.get<Page<CiItem>>("/cmdb/cis", { ci_type: "HOST", page: 1, page_size: 100 });
+      setHosts(p.items);
+    } catch { /* 保留已获取的主机列表 */ }
   }, []);
+  useEffect(() => { void load(); }, [load]);
+  useLiveTask(load);
   return hosts;
 }
 
 export default function ComputePage({ tab }: { tab: string }) {
+  return <LiveRefreshProvider><ComputeContent tab={tab} /></LiveRefreshProvider>;
+}
+
+function ComputeContent({ tab }: { tab: string }) {
   const { state } = useAuth();
   const roles = state.kind === "authenticated" ? state.me.roles : [];
   const canWrite = roles.includes("R1");
   const hosts = useHosts();
   const hostName = useCallback((id: string) => hosts.find((h) => h.ci_id === id)?.ci_name ?? id, [hosts]);
+  if (tab === "overview") return <ComputeOverview />;
   if (tab === "policies") return <PoliciesTab canWrite={canWrite} hosts={hosts} hostName={hostName} />;
   if (tab === "metrics") return <MetricsTab canWrite={canWrite} hosts={hosts} />;
   if (tab === "plugins") return <PluginsTab canWrite={canWrite} hosts={hosts} />;
@@ -73,18 +86,28 @@ function TasksTab({ canWrite, hosts, hostName }: { canWrite: boolean; hosts: CiI
   const [editing, setEditing] = useState<Task | null | undefined>(undefined);
   const [hostDetail, setHostDetail] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const mark = useLiveMark();
+  const listSeq = useRef(0);
+  const listBusy = useRef(false);
+  const load = useCallback(async (silent = false) => {
+    if (silent && listBusy.current) return;
+    const id = ++listSeq.current;
+    listBusy.current = true;
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const [list, st, pl] = await Promise.all([
         api.get<Page<Task>>("/mon/tasks", { page: 1, page_size: 100, keyword: keyword || undefined, deploy_status: status }),
         api.get<TaskStats>("/mon/task-stats"),
         api.get<Page<Plugin>>("/mon/plugins", { page: 1, page_size: 100 }),
       ]);
+      if (id !== listSeq.current) return;
       setRows(list.items); setStats(st); setPlugins(pl.items);
       setDetail((d) => (d ? list.items.find((t) => t.task_id === d.task_id) ?? null : d));
-    } catch (e) { setError(describeError(e)); } finally { setLoading(false); }
-  }, [keyword, status]);
+      setError(""); mark(true);
+    } catch (e) { if (id === listSeq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+    finally { if (id === listSeq.current) { listBusy.current = false; setLoading(false); } }
+  }, [keyword, status, mark]);
+  useLiveTask(load);
   useEffect(() => { void load(); }, [load]);
 
   const act = async (t: Task, action: "dispatch" | "retry" | "stop", ci_ids?: string[]) => {
@@ -165,10 +188,13 @@ function TasksTab({ canWrite, hosts, hostName }: { canWrite: boolean; hosts: CiI
 
 function HostMonitorDrawer({ ciId, onClose }: { ciId: string | null; onClose: () => void }) {
   const [data, setData] = useState<{ host: { ci_id: string; ci_name: string; device_model: string; run_status: string }; targets: (TargetState & { task_id: string; task_name: string; plugin_version: string })[] } | null>(null);
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!ciId) { setData(null); return; }
-    api.get<typeof data>("/mon/hosts/" + ciId).then(setData).catch(() => setData(null));
+    try { setData(await api.get<typeof data>("/mon/hosts/" + ciId)); }
+    catch { /* 保留已获取的主机信息 */ }
   }, [ciId]);
+  useEffect(() => { setData(null); void load(); }, [load]);
+  useLiveTask(load, !!ciId);
   return <Drawer width={600} title="主机监控详情" open={!!ciId} onClose={onClose}>
     {data && <>
       <Descriptions column={2} size="small" items={[
@@ -244,18 +270,28 @@ function PoliciesTab({ canWrite, hosts, hostName }: { canWrite: boolean; hosts: 
   const [status, setStatus] = useState<string>();
   const [detail, setDetail] = useState<Policy | null>(null);
   const [editing, setEditing] = useState<Policy | null | undefined>(undefined);
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const mark = useLiveMark();
+  const listSeq = useRef(0);
+  const listBusy = useRef(false);
+  const load = useCallback(async (silent = false) => {
+    if (silent && listBusy.current) return;
+    const id = ++listSeq.current;
+    listBusy.current = true;
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const [list, ms, ts] = await Promise.all([
         api.get<Page<Policy>>("/mon/policies", { page: 1, page_size: 100, keyword: keyword || undefined, status }),
         api.get<Page<Metric>>("/mon/metrics", { page: 1, page_size: 100 }),
         api.get<Page<Task>>("/mon/tasks", { page: 1, page_size: 100 }),
       ]);
+      if (id !== listSeq.current) return;
       setRows(list.items); setMetrics(ms.items); setTasks(ts.items);
       setDetail((d) => (d ? list.items.find((p) => p.policy_id === d.policy_id) ?? null : d));
-    } catch (e) { setError(describeError(e)); } finally { setLoading(false); }
-  }, [keyword, status]);
+      setError(""); mark(true);
+    } catch (e) { if (id === listSeq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+    finally { if (id === listSeq.current) { listBusy.current = false; setLoading(false); } }
+  }, [keyword, status, mark]);
+  useLiveTask(load);
   useEffect(() => { void load(); }, [load]);
   const toggle = async (p: Policy) => {
     try { await api.post("/mon/policies/" + p.policy_id + (p.status === "ENABLED" ? "/disable" : "/enable"), { row_version: p.row_version }); message.success(p.status === "ENABLED" ? "监控策略已停用" : "监控策略已启用"); await load(); }
@@ -391,14 +427,24 @@ function MetricsTab({ canWrite, hosts }: { canWrite: boolean; hosts: CiItem[] })
   const [category, setCategory] = useState<string>();
   const [detail, setDetail] = useState<Metric | null>(null);
   const [editing, setEditing] = useState<Metric | null | undefined>(undefined);
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const mark = useLiveMark();
+  const listSeq = useRef(0);
+  const listBusy = useRef(false);
+  const load = useCallback(async (silent = false) => {
+    if (silent && listBusy.current) return;
+    const id = ++listSeq.current;
+    listBusy.current = true;
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const list = await api.get<Page<Metric>>("/mon/metrics", { page: 1, page_size: 100, keyword: keyword || undefined, category });
+      if (id !== listSeq.current) return;
       setRows(list.items);
       setDetail((d) => (d ? list.items.find((m) => m.metric_code === d.metric_code) ?? null : d));
-    } catch (e) { setError(describeError(e)); } finally { setLoading(false); }
-  }, [keyword, category]);
+      setError(""); mark(true);
+    } catch (e) { if (id === listSeq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+    finally { if (id === listSeq.current) { listBusy.current = false; setLoading(false); } }
+  }, [keyword, category, mark]);
+  useLiveTask(load);
   useEffect(() => { void load(); }, [load]);
   const remove = async (m: Metric) => {
     try { await api.del("/mon/metrics/" + m.metric_code, { row_version: m.row_version }); message.success("监控指标已删除"); await load(); }
@@ -442,15 +488,37 @@ function MetricsTab({ canWrite, hosts }: { canWrite: boolean; hosts: CiItem[] })
 
 function MetricDrawer({ metric, hosts, onClose }: { metric: Metric | null; hosts: CiItem[]; onClose: () => void }) {
   const [ci, setCi] = useState<string>();
-  const [points, setPoints] = useState<{ ts: string; value: number }[]>([]);
+  const [points, setPoints] = useState<SeriesPoint[]>([]);
+  const [error, setError] = useState("");
+  const seq = useRef(0);
+  const code = metric?.metric_code;
+  const mark = useLiveMark();
+  const load = useCallback(async () => {
+    if (!code || !ci) return;
+    const id = ++seq.current;
+    try {
+      const d = await fetchSeries(code, ci);
+      if (id === seq.current) { setPoints(d); setError(""); mark(true); }
+    } catch (e) {
+      if (id === seq.current) { setError(describeError(e)); mark(false); }
+    }
+  }, [code, ci, mark]);
   useEffect(() => {
-    if (!metric || !ci) { setPoints([]); return; }
-    api.get<{ points: { ts: string; value: number }[] }>("/mon/series", { metric_code: metric.metric_code, ci_id: ci }).then((d) => setPoints(d.points)).catch(() => setPoints([]));
-  }, [metric, ci]);
-  useEffect(() => { setCi(undefined); }, [metric?.metric_code]);
-  const max = Math.max(1, ...points.map((p) => p.value));
-  return <Drawer width={600} title="监控指标详情" open={!!metric} onClose={onClose}>
+    setPoints([]); setError("");
+    void load();
+    return () => { seq.current += 1; };
+  }, [load]);
+  useEffect(() => { setCi(undefined); }, [code]);
+  useLiveTask(load, !!code && !!ci);
+  return <Drawer width={680} title="监控指标详情" open={!!metric} onClose={onClose}>
     {metric && <>
+      <LiveRefreshBar />
+      <h3 className="mon-subtitle">最近曲线</h3>
+      <Select aria-label="预览设备" placeholder="选择一台设备" style={{ width: 260 }} value={ci} onChange={setCi} showSearch optionFilterProp="label"
+        options={hosts.map((h) => ({ value: h.ci_id, label: h.ci_name + "（" + h.ci_id + "）" }))} />
+      {error && <Alert type="error" showIcon message={error} style={{ marginTop: 8 }} />}
+      {ci && points.length > 0 && <MetricChart points={points} metricCode={metric.metric_code} metricName={metric.metric_name} unit={metric.unit} />}
+      <h3 className="mon-subtitle">指标信息</h3>
       <Descriptions column={1} size="small" items={[
         { key: "c", label: "指标编码", children: metric.metric_code },
         { key: "n", label: "指标名称", children: metric.metric_name },
@@ -463,13 +531,6 @@ function MetricDrawer({ metric, hosts, onClose }: { metric: Metric | null; hosts
       ]} />
       <h3 className="mon-subtitle">引用来源</h3>
       {metric.refs.length ? <Space wrap>{metric.refs.map((r) => <Tag key={r.type + r.id}>{(r.type === "PLUGIN" ? "采集插件：" : "监控策略：") + r.name}</Tag>)}</Space> : <span>暂无引用</span>}
-      <h3 className="mon-subtitle">最近曲线</h3>
-      <Select aria-label="预览设备" placeholder="选择一台设备" style={{ width: 260 }} value={ci} onChange={setCi} showSearch optionFilterProp="label"
-        options={hosts.map((h) => ({ value: h.ci_id, label: h.ci_name + "（" + h.ci_id + "）" }))} />
-      {points.length > 0 && <svg className="mon-series" role="img" aria-label="指标曲线" viewBox="0 0 520 140">
-        {[30, 70, 110].map((y) => <line key={y} x1="30" y1={y} x2="510" y2={y} stroke="#e1e6ed" />)}
-        <polyline fill="none" stroke="#24649b" strokeWidth="2" points={points.map((p, i) => (30 + (i + 0.5) * 480 / points.length) + "," + (110 - p.value / max * 80)).join(" ")} />
-      </svg>}
     </>}
   </Drawer>;
 }
@@ -521,17 +582,27 @@ function PluginsTab({ canWrite, hosts }: { canWrite: boolean; hosts: CiItem[] })
   const [model, setModel] = useState<string>();
   const [detail, setDetail] = useState<Plugin | null>(null);
   const [creating, setCreating] = useState(false);
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const mark = useLiveMark();
+  const listSeq = useRef(0);
+  const listBusy = useRef(false);
+  const load = useCallback(async (silent = false) => {
+    if (silent && listBusy.current) return;
+    const id = ++listSeq.current;
+    listBusy.current = true;
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const [list, ms] = await Promise.all([
         api.get<Page<Plugin>>("/mon/plugins", { page: 1, page_size: 100, keyword: keyword || undefined, device_model: model }),
         api.get<Page<Metric>>("/mon/metrics", { page: 1, page_size: 100 }),
       ]);
+      if (id !== listSeq.current) return;
       setRows(list.items); setMetrics(ms.items);
       setDetail((d) => (d ? list.items.find((p) => p.plugin_id === d.plugin_id) ?? null : d));
-    } catch (e) { setError(describeError(e)); } finally { setLoading(false); }
-  }, [keyword, model]);
+      setError(""); mark(true);
+    } catch (e) { if (id === listSeq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+    finally { if (id === listSeq.current) { listBusy.current = false; setLoading(false); } }
+  }, [keyword, model, mark]);
+  useLiveTask(load);
   useEffect(() => { void load(); }, [load]);
   const versionAction = async (p: Plugin, v: PluginVersion, action: "deploy" | "disable") => {
     try { await api.post("/mon/plugins/" + p.plugin_id + "/versions/" + encodeURIComponent(v.plugin_version) + "/" + action, { row_version: v.row_version }); message.success(action === "deploy" ? "插件版本已部署" : "插件版本已停用"); await load(); }

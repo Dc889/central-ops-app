@@ -13,7 +13,7 @@ const routes = [
   ["/service/settings", "服务台配置", "sla mail"],
   ["/service/survey", "满意度回访", "design triggers respondents"],
   ["/monitor/alerts", "告警中心", "overview analysis shield enrich", "monitor-alerts"],
-  ["/monitor/compute", "算力监控", "tasks policies metrics plugins"],
+  ["/monitor/compute", "算力监控", "overview tasks policies metrics plugins"],
   ["/logs/explore", "日志检索与看板", "dashboard clusters"],
   ["/logs/governance", "日志治理", "cleaning masking storage alerts", "logs-governance"],
   ["/ai/models", "模型服务", "access grants limits", "ai-models"],
@@ -69,6 +69,8 @@ try {
           await page.getByRole("button", { name: "退出全屏" }).click();
           await page.waitForFunction(() => !document.fullscreenElement);
         }
+      } else if (route === "/monitor/compute" && (!key || key === "overview")) {
+        await page.locator(".mon-overview .mon-host").first().waitFor();
       } else {
         await page.locator("tbody tr:has(td):not(.ant-table-placeholder):not(.ant-table-measure-row)").first().waitFor();
       }

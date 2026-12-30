@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Button, Checkbox, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Table, Tabs, Timeline, message,
 } from "antd";
@@ -8,6 +8,10 @@ import {
   ACTION, CLOSE_REASON, ENABLE_STATUS, HANDLE_STATUS, LEVEL, ON_EXPIRE, OVERWRITE, RECOVER_STATUS, SHIELD_REASON, SHIELD_STATUS,
   SHIELD_TYPE, dash, fmtTime, label, options,
 } from "./dict";
+import { useSearchParams } from "react-router-dom";
+import { LiveRefreshProvider, useLiveMark, useLiveTask } from "./LiveRefresh";
+import AlertMetricChart from "./AlertMetricChart";
+import MetricChart from "./MetricChart";
 import "./monitor.css";
 
 interface AlertRow {
@@ -35,6 +39,11 @@ const ASSIGNEES = [
 ];
 
 export default function AlertsPage({ tab }: { tab: string }) {
+  const enabled = tab === "overview" || tab === "analysis";
+  return <LiveRefreshProvider enabled={enabled}><AlertsContent tab={tab} /></LiveRefreshProvider>;
+}
+
+function AlertsContent({ tab }: { tab: string }) {
   const { state } = useAuth();
   const me = state.kind === "authenticated" ? state.me : null;
   const roles = me?.roles ?? [];
@@ -63,17 +72,30 @@ function OverviewTab({ roles }: { roles: string[] }) {
   const [error, setError] = useState("");
   const [keyword, setKeyword] = useState("");
   const [level, setLevel] = useState<string>();
-  const [detailId, setDetailId] = useState<string | null>(new URLSearchParams(window.location.search).get("alert"));
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
+  const [searchParams] = useSearchParams();
+  const requestedAlert = searchParams.get("alert");
+  const [detailId, setDetailId] = useState<string | null>(requestedAlert);
+  useEffect(() => { setDetailId(requestedAlert); }, [requestedAlert]);
+  const mark = useLiveMark();
+  const listSeq = useRef(0);
+  const listBusy = useRef(false);
+  const load = useCallback(async (silent = false) => {
+    if (silent && listBusy.current) return;
+    const id = ++listSeq.current;
+    listBusy.current = true;
+    if (!silent) { setLoading(true); setError(""); }
     try {
       const [list, st] = await Promise.all([
         api.get<Page<AlertRow>>("/alerts", { scope, view, page: 1, page_size: 100, keyword: keyword || undefined, level }),
         api.get<AlertStats>("/alerts/stats"),
       ]);
+      if (id !== listSeq.current) return;
       setRows(list.items); setStats(st);
-    } catch (e) { setError(describeError(e)); } finally { setLoading(false); }
-  }, [scope, view, keyword, level]);
+      setError(""); mark(true);
+    } catch (e) { if (id === listSeq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+    finally { if (id === listSeq.current) { listBusy.current = false; setLoading(false); } }
+  }, [scope, view, keyword, level, mark]);
+  useLiveTask(load);
   useEffect(() => { void load(); }, [load]);
 
   return <div className="wb-surface">
@@ -114,14 +136,20 @@ function AlertDrawer({ alertId, roles, onClose, onChanged }: { alertId: string |
   const [a, setA] = useState<AlertRow | null>(null);
   const [actions, setActions] = useState<{ action_id: string; action: string; operator_id: string; occurred_at: string; detail: Record<string, unknown> }[]>([]);
   const [dialog, setDialog] = useState<"assign" | "close" | "ticket" | null>(null);
-  const load = useCallback(async () => {
-    if (!alertId) { setA(null); return; }
+  const seq = useRef(0);
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
+  const load = useCallback(async (silent = false) => {
+    if (!alertId) { seq.current += 1; setA(null); return; }
+    if (silent && dialogRef.current) return;
+    const id = ++seq.current;
     try {
       const [d, acts] = await Promise.all([api.get<AlertRow>("/alerts/" + alertId), api.get<typeof actions>("/alerts/" + alertId + "/actions")]);
-      setA(d); setActions(acts);
-    } catch (e) { message.error(describeError(e)); }
+      if (id === seq.current) { setA(d); setActions(acts); }
+    } catch (e) { if (!silent && id === seq.current) message.error(describeError(e)); }
   }, [alertId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { seq.current += 1; }; }, [load]);
+  useLiveTask(load, !!alertId);
   const run = async (path: string, body: Record<string, unknown>, ok: string) => {
     if (!a) return;
     try { await api.post("/alerts/" + a.alert_id + path, { row_version: a.row_version, ...body }); message.success(ok); setDialog(null); await load(); await onChanged(); }
@@ -156,6 +184,10 @@ function AlertDrawer({ alertId, roles, onClose, onChanged }: { alertId: string |
         { key: "cr", label: "关闭原因", children: label(CLOSE_REASON, a.close_reason) },
       ]} />
       <Space style={{ margin: "12px 0" }}><Button href={"/monitor/alerts?tab=analysis&alert=" + a.alert_id}>查看告警分析</Button></Space>
+      {a.metric_code && a.ci_id && <>
+        <h3 className="mon-subtitle">最近指标曲线</h3>
+        <AlertMetricChart ciId={a.ci_id} metricCode={a.metric_code} paused={!!dialog} />
+      </>}
       <h3 className="mon-subtitle">处理轨迹</h3>
       <Timeline items={actions.map((x) => ({ children: <Space wrap><span>{fmtTime(x.occurred_at)}</span><span>{label(ACTION, x.action)}</span><span>{x.operator_id === "SYSTEM" ? "系统" : x.operator_id}</span>{typeof x.detail?.rule_id === "string" && <span>{String(x.detail.rule_id)}</span>}{typeof x.detail?.ticket_no === "string" && <span>{String(x.detail.ticket_no)}</span>}</Space> }))} />
     </>}
@@ -213,19 +245,28 @@ function AnalysisTab({ canConclude }: { canConclude: boolean }) {
       setAlertId((cur) => cur ?? p.items[0]?.alert_id);
     }).catch((e) => setError(describeError(e)));
   }, []);
-  const load = useCallback(async () => {
+  const mark = useLiveMark();
+  const seq = useRef(0);
+  const load = useCallback(async (silent = false) => {
     if (!alertId) return;
-    setError("");
+    const id = ++seq.current;
+    if (!silent) setError("");
     try {
       const [an, lg, ac] = await Promise.all([
         api.get<typeof data>("/alerts/" + alertId + "/analysis", { relate_by: (relate.length ? relate : ["HOST"]).join(",") }),
         api.get<{ rows: typeof logs }>("/alerts/" + alertId + "/related-logs"),
         api.get<typeof actions>("/alerts/" + alertId + "/actions"),
       ]);
-      setData(an); setLogs(lg.rows); setActions(ac);
-    } catch (e) { setError(describeError(e)); }
-  }, [alertId, relate]);
-  useEffect(() => { void load(); }, [load]);
+      if (id !== seq.current) return;
+      setData(an); setLogs(lg.rows); setActions(ac); setError(""); mark(true);
+      if (silent) {
+        const list = await api.get<Page<AlertRow>>("/alerts", { scope: "ALL", view: "ALL", page: 1, page_size: 100 });
+        if (id === seq.current) setCandidates(list.items);
+      }
+    } catch (e) { if (id === seq.current) { mark(false); if (!silent) setError(describeError(e)); } }
+  }, [alertId, relate, mark]);
+  useEffect(() => { void load(); return () => { seq.current += 1; }; }, [load]);
+  useLiveTask(load);
   const save = async () => {
     if (!alertId) return;
     const v = await form.validateFields();
@@ -233,7 +274,6 @@ function AnalysisTab({ canConclude }: { canConclude: boolean }) {
     catch (e) { message.error(describeError(e)); }
   };
   const s = data?.summary ?? {};
-  const max = Math.max(1, ...(data?.series ?? []).map((p) => p.value));
   return <div className="wb-surface">
     {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 12 }} />}
     <div className="wb-tools">
@@ -255,11 +295,10 @@ function AnalysisTab({ canConclude }: { canConclude: boolean }) {
       {data.hints.length > 0 && <Alert type="info" style={{ marginTop: 12 }} message={data.hints.join(" ")} />}
       <div className="mon-analysis">
         <div>
-          <h3 className="mon-subtitle">指标曲线（前后一小时）</h3>
-          <svg className="mon-series" role="img" aria-label="指标曲线" viewBox="0 0 520 140">
-            {[30, 70, 110].map((y) => <line key={y} x1="30" y1={y} x2="510" y2={y} stroke="#e1e6ed" />)}
-            <polyline fill="none" stroke="#24649b" strokeWidth="2" points={data.series.map((p, i) => (30 + (i + 0.5) * 480 / data.series.length) + "," + (110 - p.value / max * 80)).join(" ")} />
-          </svg>
+          <h3 className="mon-subtitle">最近指标曲线</h3>
+          {data.summary.ci_id && data.summary.metric_code
+            ? <AlertMetricChart ciId={String(data.summary.ci_id)} metricCode={String(data.summary.metric_code)} fallback={data.series} />
+            : <MetricChart points={data.series} metricCode={data.summary.metric_code ? String(data.summary.metric_code) : null} />}
         </div>
         <div>
           <h3 className="mon-subtitle">受影响业务</h3>

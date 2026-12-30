@@ -32,6 +32,7 @@ export const WORKBENCHES: Workbench[] = [
     { key: "enrich", label: "丰富规则" },
   ] },
   { path: "/monitor/compute", tabs: [
+    { key: "overview", label: "实时监控总览" },
     { key: "tasks", label: "采集任务" },
     { key: "policies", label: "监控策略" },
     { key: "metrics", label: "监控指标" },
