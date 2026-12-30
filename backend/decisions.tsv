@@ -2,3 +2,6 @@ ts	phase	decision	why	evidence	result
 2026-12-29T12:24:28.347Z	schema	按双方表就绪顺序追加外键	工单不在本批范围	README.md	两条工单外键待后续迁移
 2026-12-29T12:24:28.360Z	review	修正有效关系唯一条件	定稿以失效时间为空判定有效	src/main/resources/db/migration/V1__init_p1_core.sql	已按独立审查意见修正
 2026-12-29T12:24:28.360Z	verify	记录运行验证阻塞	Docker 引擎访问受限且无本机 Maven	Docker version 与 build 调用记录	未执行 Maven verify
+2026-12-30T00:45:00.000Z	p1-day1	实现登录会话与 CMDB 只读切片	第1天试跑任务单 P1-01～P1-08	npm run verify:p1 --target=18080 与 check:all	8/8 与 4 项卡口全绿
+2026-12-30T00:45:00.000Z	seed	启动时空库灌入演示账号与台账	契约验收依赖 admin01/guest01 与 OFFLINE 主机	DemoDataSeeder 对齐 mock 结构	仅空库写入一次
+2026-12-30T00:45:00.000Z	auth	会话 Cookie OPS_SID 存摘要	IF-02 校验 auth_epoch 与吊销时间	sys_session.session_digest=SHA-256	登出即时失效

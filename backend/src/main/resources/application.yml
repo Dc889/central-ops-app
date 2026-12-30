@@ -1,9 +1,22 @@
+server:
+  port: ${SERVER_PORT:18080}
+
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:central_ops}}
     username: ${POSTGRES_USER:central_ops}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      connection-init-sql: SET search_path TO ops,audit,demo_ctl,filedata
   flyway:
     schemas: ops,audit,demo_ctl,filedata
     default-schema: ops
     locations: classpath:db/migration
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    serialization:
+      write-dates-as-timestamps: false
+
+centralops:
+  demo-password: ${VERIFY_PASSWORD:${MOCK_PASSWORD:Mock@2026demo}}
+  env: ${CENTRALOPS_ENV:demo}
